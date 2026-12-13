@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parada VLC</string>
+
+    <!-- Navigation -->
+    <string name="nav_alerts">Avisos</string>
+    <string name="nav_map">Mapa</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <!-- Alerts Home Screen -->
+    <string name="home_title">Mis avisos</string>
+    <string name="home_subtitle_none">Sin avisos activos programados</string>
+    <string name="home_new_alert">Nuevo aviso</string>
+    <string name="home_empty_title">Aún no tienes avisos de bus</string>
+    <string name="home_empty_body">Elige tu parada de la EMT València, tu línea y tu franja horaria. Tu Pixel te avisará en vivo con la hora exacta del próximo autobús.</string>
+    <string name="home_empty_cta">Crear primer aviso</string>
+    <string name="home_test_notification">Probar aviso</string>
+    <string name="home_refresh_now">Ver ahora</string>
+    <string name="home_edit_alert">Editar</string>
+    <string name="home_delete_alert">Eliminar</string>
+    <string name="home_all_lines">Cualquier línea</string>
+    <string name="home_live_badge">En vivo</string>
+
+    <!-- Permission Banners -->
+    <string name="perm_notif_title">Activa las notificaciones</string>
+    <string name="perm_notif_body">Necesarias para mostrarte el próximo bus en la pantalla de bloqueo durante tu franja.</string>
+    <string name="perm_notif_action">Permitir</string>
+    <string name="perm_exact_title">Activa alarmas exactas</string>
+    <string name="perm_exact_body">Para que tu aviso empiece al minuto exacto incluso con el Pixel en reposo.</string>
+    <string name="perm_exact_action">Abrir ajustes</string>
+
+    <!-- Map & Stops Screen -->
+    <string name="map_search_placeholder">Buscar parada, calle o línea…</string>
+    <string name="map_chip_nearby">Cerca de mí</string>
+    <string name="map_chip_favorites">Favoritas</string>
+    <string name="map_chip_list">Lista</string>
+    <string name="map_chip_map">Mapa</string>
+    <string name="map_create_alert_here">Crear aviso en esta parada</string>
+    <string name="map_open_google_maps">Abrir en Google Maps</string>
+    <string name="map_open_emt_web">Ver en web EMT</string>
+    <string name="map_no_arrivals">Sin estimaciones disponibles ahora mismo</string>
+    <string name="map_loading_arrivals">Consultando tiempos reales EMT…</string>
+    <string name="map_syncing_catalog">Sincronizando paradas de València…</string>
+    <string name="map_retry">Reintentar</string>
+    <string name="map_fallback_hint">Mapa interactivo de València · Añade MAPS_API_KEY en Secrets para teselas Google Maps</string>
+    <string name="map_zoom_in_for_stops">Acerca el mapa para ver las paradas</string>
+    <string name="map_arriving_now">Llegando</string>
+
+    <!-- Alert Editor Sheet -->
+    <string name="editor_title_new">Nuevo aviso de bus</string>
+    <string name="editor_title_edit">Editar aviso</string>
+    <string name="editor_step_stop">1. Parada EMT</string>
+    <string name="editor_step_lines">2. Línea(s) de autobús</string>
+    <string name="editor_step_window">3. Franja horaria y días</string>
+    <string name="editor_label_hint">Etiqueta opcional (ej. Trabajo, Vuelta)</string>
+    <string name="editor_start_time">Inicio</string>
+    <string name="editor_end_time">Fin</string>
+    <string name="editor_days_weekdays">L–V</string>
+    <string name="editor_days_weekend">Finde</string>
+    <string name="editor_days_all">Todos</string>
+    <string name="editor_save">Guardar aviso</string>
+    <string name="editor_pick_stop">Elegir parada en mapa o buscador</string>
+    <string name="editor_change_stop">Cambiar parada</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_section_pixel">Salud de avisos en Pixel</string>
+    <string name="settings_section_appearance">Apariencia</string>
+    <string name="settings_section_data">Catálogo EMT València</string>
+    <string name="settings_dynamic_color">Material You dinámico</string>
+    <string name="settings_dynamic_color_sub">Usa los colores del fondo de pantalla de tu Pixel</string>
+    <string name="settings_theme_mode">Modo de tema</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_refresh_interval">Actualización en franja viva</string>
+    <string name="settings_battery_title">Optimización de batería</string>
+    <string name="settings_battery_sub">Recomendado sin restricciones para avisos puntuales</string>
+    <string name="settings_sync_now">Actualizar paradas ahora</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_live_name">Avisos en vivo de bus</string>
+    <string name="notif_channel_live_desc">Notificación fija actualizada en tiempo real durante tu franja horaria.</string>
+    <string name="notif_action_refresh">Actualizar</string>
+    <string name="notif_action_boarded">Ya subí</string>
+    <string name="notif_action_web">Web EMT</string>
+</resources>

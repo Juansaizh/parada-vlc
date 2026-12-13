@@ -1,0 +1,6 @@
+{
+  "name": "Parada VLC",
+  "description": "Avisos en tiempo real de autobuses EMT València con notificación fija por franja horaria, mapa de paradas y estética Material You para Pixel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

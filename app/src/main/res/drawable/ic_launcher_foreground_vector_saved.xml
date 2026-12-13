@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Wheels -->
+    <path
+        android:fillColor="#161B26"
+        android:pathData="M37.5,73.5 H44.5 V78.3 A2.2,2.2 0 0 1 42.3,80.5 H39.7 A2.2,2.2 0 0 1 37.5,78.3 Z" />
+    <path
+        android:fillColor="#161B26"
+        android:pathData="M63.5,73.5 H70.5 V78.3 A2.2,2.2 0 0 1 68.3,80.5 H65.7 A2.2,2.2 0 0 1 63.5,78.3 Z" />
+
+    <!-- Left mirror arm & housing -->
+    <path
+        android:pathData="M33.6,39.2 H29.0 A1.8,1.8 0 0 0 27.2,41.0 V42.6"
+        android:strokeWidth="1.6"
+        android:strokeColor="#1E293B"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M26.9,41.8 H27.5 A2.3,2.3 0 0 1 29.8,44.1 V49.9 A2.3,2.3 0 0 1 27.5,52.2 H26.9 A2.3,2.3 0 0 1 24.6,49.9 V44.1 A2.3,2.3 0 0 1 26.9,41.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="27.2"
+                android:endY="52.2"
+                android:startX="27.2"
+                android:startY="41.8"
+                android:type="linear">
+                <item android:color="#EB243C" android:offset="0.0" />
+                <item android:color="#B30725" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillAlpha="0.22"
+        android:fillColor="#FFFFFF"
+        android:pathData="M26.0,43.4 H26.6 A0.5,0.5 0 0 1 27.1,43.9 V50.1 A0.5,0.5 0 0 1 26.6,50.6 H26.0 A0.5,0.5 0 0 1 25.5,50.1 V43.9 A0.5,0.5 0 0 1 26.0,43.4 Z" />
+
+    <!-- Right mirror arm & housing -->
+    <path
+        android:pathData="M74.4,39.2 H79.0 A1.8,1.8 0 0 1 80.8,41.0 V42.6"
+        android:strokeWidth="1.6"
+        android:strokeColor="#1E293B"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M80.5,41.8 H81.1 A2.3,2.3 0 0 1 83.4,44.1 V49.9 A2.3,2.3 0 0 1 81.1,52.2 H80.5 A2.3,2.3 0 0 1 78.2,49.9 V44.1 A2.3,2.3 0 0 1 80.5,41.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80.8"
+                android:endY="52.2"
+                android:startX="80.8"
+                android:startY="41.8"
+                android:type="linear">
+                <item android:color="#EB243C" android:offset="0.0" />
+                <item android:color="#B30725" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillAlpha="0.22"
+        android:fillColor="#FFFFFF"
+        android:pathData="M81.4,43.4 H82.0 A0.5,0.5 0 0 1 82.5,43.9 V50.1 A0.5,0.5 0 0 1 82.0,50.6 H81.4 A0.5,0.5 0 0 1 80.9,50.1 V43.9 A0.5,0.5 0 0 1 81.4,43.4 Z" />
+
+    <!-- Main EMT València crimson bus body -->
+    <path android:pathData="M38.8,27.5 H69.2 A5.8,5.8 0 0 1 75.0,33.3 V69.7 A5.8,5.8 0 0 1 69.2,75.5 H38.8 A5.8,5.8 0 0 1 33.0,69.7 V33.3 A5.8,5.8 0 0 1 38.8,27.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54.0"
+                android:endY="75.5"
+                android:startX="54.0"
+                android:startY="27.5"
+                android:type="linear">
+                <item android:color="#F02840" android:offset="0.0" />
+                <item android:color="#D40A2E" android:offset="0.58" />
+                <item android:color="#A60723" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle side pillar specular highlights -->
+    <path
+        android:fillAlpha="0.18"
+        android:fillColor="#FFFFFF"
+        android:pathData="M34.2,33.5 A0.6,0.6 0 0 1 35.4,33.5 V68.5 A0.6,0.6 0 0 1 34.2,68.5 Z" />
+    <path
+        android:fillAlpha="0.14"
+        android:fillColor="#FFFFFF"
+        android:pathData="M72.6,33.5 A0.6,0.6 0 0 1 73.8,33.5 V68.5 A0.6,0.6 0 0 1 72.6,68.5 Z" />
+
+    <!-- Roof dark trim -->
+    <path
+        android:fillColor="#162033"
+        android:pathData="M39.8,27.5 H68.2 A3.6,3.6 0 0 1 71.8,31.1 V33.2 H36.2 V31.1 A3.6,3.6 0 0 1 39.8,27.5 Z" />
+
+    <!-- Panoramic windshield -->
+    <path android:pathData="M39.4,29.8 H68.6 A3.2,3.2 0 0 1 71.8,33.0 V58.2 A2.6,2.6 0 0 1 69.2,60.8 H38.8 A2.6,2.6 0 0 1 36.2,58.2 V33.0 A3.2,3.2 0 0 1 39.4,29.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54.0"
+                android:endY="60.8"
+                android:startX="54.0"
+                android:startY="29.8"
+                android:type="linear">
+                <item android:color="#24344D" android:offset="0.0" />
+                <item android:color="#10192B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp diagonal glass reflection -->
+    <path
+        android:fillAlpha="0.11"
+        android:fillColor="#FFFFFF"
+        android:pathData="M56.8,29.8 H68.6 A3.2,3.2 0 0 1 71.8,33.0 V58.2 A2.6,2.6 0 0 1 69.2,60.8 H44.2 Z" />
+
+    <!-- EMT Amber LED Destination Display Panel -->
+    <path
+        android:fillColor="#090E1A"
+        android:pathData="M39.8,31.6 H68.2 A1.8,1.8 0 0 1 70.0,33.4 V37.6 A1.8,1.8 0 0 1 68.2,39.4 H39.8 A1.8,1.8 0 0 1 38.0,37.6 V33.4 A1.8,1.8 0 0 1 39.8,31.6 Z" />
+
+    <!-- Glowing Amber LED route badge & destination bars -->
+    <path
+        android:fillColor="#FFB703"
+        android:pathData="M41.1,33.3 H46.5 A1.1,1.1 0 0 1 47.6,34.4 V36.6 A1.1,1.1 0 0 1 46.5,37.7 H41.1 A1.1,1.1 0 0 1 40.0,36.6 V34.4 A1.1,1.1 0 0 1 41.1,33.3 Z" />
+    <path
+        android:fillColor="#FF9F1C"
+        android:pathData="M50.5,33.5 H62.4 A0.85,0.85 0 0 1 63.25,34.35 V34.45 A0.85,0.85 0 0 1 62.4,35.3 H50.5 A0.85,0.85 0 0 1 49.65,34.45 V34.35 A0.85,0.85 0 0 1 50.5,33.5 Z" />
+    <path
+        android:fillAlpha="0.88"
+        android:fillColor="#FF9F1C"
+        android:pathData="M50.4,36.1 H67.0 A0.7,0.7 0 0 1 67.7,36.8 V36.8 A0.7,0.7 0 0 1 67.0,37.5 H50.4 A0.7,0.7 0 0 1 49.7,36.8 V36.8 A0.7,0.7 0 0 1 50.4,36.1 Z" />
+
+    <!-- Subtle EMT & fleet fascia stripes -->
+    <path
+        android:fillAlpha="0.92"
+        android:fillColor="#FFFFFF"
+        android:pathData="M38.2,62.7 H43.4 A0.65,0.65 0 0 1 44.05,63.35 V63.35 A0.65,0.65 0 0 1 43.4,64.0 H38.2 A0.65,0.65 0 0 1 37.55,63.35 V63.35 A0.65,0.65 0 0 1 38.2,62.7 Z" />
+    <path
+        android:fillAlpha="0.65"
+        android:fillColor="#E2E8F0"
+        android:pathData="M38.0,64.6 H43.6 A0.35,0.35 0 0 1 43.95,64.95 V64.95 A0.35,0.35 0 0 1 43.6,65.3 H38.0 A0.35,0.35 0 0 1 37.65,64.95 V64.95 A0.35,0.35 0 0 1 38.0,64.6 Z" />
+    <path
+        android:fillAlpha="0.86"
+        android:fillColor="#FFFFFF"
+        android:pathData="M64.6,62.9 H69.8 A0.65,0.65 0 0 1 70.45,63.55 V63.55 A0.65,0.65 0 0 1 69.8,64.2 H64.6 A0.65,0.65 0 0 1 63.95,63.55 V63.55 A0.65,0.65 0 0 1 64.6,62.9 Z" />
+
+    <!-- Center emblem ring -->
+    <path
+        android:fillColor="#8B061D"
+        android:pathData="M54,63.4 A3.1,3.1 0 1,0 54,69.6 A3.1,3.1 0 1,0 54,63.4 Z" />
+    <path
+        android:pathData="M54,63.8 A2.7,2.7 0 1,0 54,69.2 A2.7,2.7 0 1,0 54,63.8 Z"
+        android:strokeWidth="0.85"
+        android:strokeColor="#F1F5F9" />
+    <path
+        android:pathData="M54,64.0 L54,66.5 M54,66.5 L51.9,67.8 M54,66.5 L56.1,67.8"
+        android:strokeWidth="0.72"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round" />
+
+    <!-- Lower dark bumper & plate -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M43.4,75.5 L44.7,71.4 A1.9,1.9 0 0 1 46.5,70.1 H61.5 A1.9,1.9 0 0 1 63.3,71.4 L64.6,75.5 Z" />
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M48.8,71.6 H59.2 A0.7,0.7 0 0 1 59.9,72.3 V73.6 A0.7,0.7 0 0 1 59.2,74.3 H48.8 A0.7,0.7 0 0 1 48.1,73.6 V72.3 A0.7,0.7 0 0 1 48.8,71.6 Z" />
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M48.8,71.6 H49.9 V74.3 H48.8 A0.7,0.7 0 0 1 48.1,73.6 V72.3 A0.7,0.7 0 0 1 48.8,71.6 Z" />
+    <path
+        android:fillColor="#334155"
+        android:pathData="M51.3,72.55 H58.4 A0.4,0.4 0 0 1 58.8,72.95 V72.95 A0.4,0.4 0 0 1 58.4,73.35 H51.3 A0.4,0.4 0 0 1 50.9,72.95 V72.95 A0.4,0.4 0 0 1 51.3,72.55 Z" />
+
+    <!-- Swept Headlights -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M35.8,66.6 Q39.5,66.6 42.9,68.7 Q43.3,69.4 42.5,70.7 Q39.3,71.2 36.2,70.1 Q35.1,68.5 35.8,66.6 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36.4,67.2 Q39.4,67.2 42.0,68.9 Q42.2,69.4 41.7,70.1 Q39.1,70.5 36.8,69.6 Q36.0,68.5 36.4,67.2 Z" />
+
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M72.2,66.6 Q68.5,66.6 65.1,68.7 Q64.7,69.4 65.5,70.7 Q68.7,71.2 71.8,70.1 Q72.9,68.5 72.2,66.6 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M71.6,67.2 Q68.6,67.2 66.0,68.9 Q65.8,69.4 66.3,70.1 Q68.9,70.5 71.2,69.6 Q72.0,68.5 71.6,67.2 Z" />
+</vector>
