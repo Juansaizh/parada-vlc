@@ -34,6 +34,7 @@
     <string name="map_search_placeholder_metrobus">Buscar parada MetroBus o línea…</string>
     <string name="map_service_selector_desc">Cambiar servicio de autobús</string>
     <string name="map_scheduled_badge">Horario oficial</string>
+    <string name="map_scheduled_no_realtime">Sin seguimiento en tiempo real</string>
     <string name="map_chip_nearby">Cerca de mí</string>
     <string name="map_chip_favorites">Favoritas</string>
     <string name="map_chip_list">Lista</string>

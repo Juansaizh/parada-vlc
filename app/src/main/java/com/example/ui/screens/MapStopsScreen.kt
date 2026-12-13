@@ -825,18 +825,13 @@ private fun TransitServiceSelectorMenu(
     )
     val badgeColor = if (isMetroBus) LineBadgeMetroBusYellow else LineBadgeEmtRed
     val badgeIconTint = if (isMetroBus) OnLineBadgeMetroBusYellow else Color.White
-    val selectorBorder = if (isMetroBus) {
-        BorderStroke(1.2.dp, (if (isDark) MetroBusAccentDark else MetroBusAccentLight).copy(alpha = 0.72f))
-    } else {
-        subtleDarkBorder
-    }
 
     Box {
         Surface(
             onClick = { expanded = true },
             shape = CircleShape,
             color = floatingSurfaceColor,
-            border = selectorBorder,
+            border = subtleDarkBorder,
             shadowElevation = 4.dp,
             tonalElevation = 2.dp,
             modifier = Modifier
@@ -1927,47 +1922,56 @@ private fun SelectedStopLiveSheet(
 
                     is StopArrivalsUiState.Loaded -> {
                         val isScheduledList = arrivalsState.arrivals.any { it.isScheduled }
+                        val showExpandToggle = isListScrollable || isExpanded
                         Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                            if (isScheduledList || showExpandToggle) {
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = "Próximos buses (${arrivalsState.arrivals.size})",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                     if (isScheduledList) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.22f else 0.28f)
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.22f else 0.28f)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.map_scheduled_badge),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
                                             Text(
-                                                text = stringResource(R.string.map_scheduled_badge),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                text = stringResource(R.string.map_scheduled_no_realtime),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                    } else {
+                                        Spacer(modifier = Modifier.weight(1f))
                                     }
-                                }
-                                if (isListScrollable || isExpanded) {
-                                    Text(
-                                        text = if (isExpanded) "Ver menos" else "Ver todos",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .clickable { animateToDetent(targetExpanded = !isExpanded) }
-                                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                                            .testTag("toggle_expand_arrivals_button")
-                                    )
+                                    if (showExpandToggle) {
+                                        Text(
+                                            text = if (isExpanded) "Ver menos" else "Ver todos",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .clickable { animateToDetent(targetExpanded = !isExpanded) }
+                                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                                .testTag("toggle_expand_arrivals_button")
+                                        )
+                                    }
                                 }
                             }
                             LazyColumn(
