@@ -20,8 +20,13 @@ data class BusAlertEntity(
     val daysMask: Int = WEEKDAYS_MASK,
     val isEnabled: Boolean = true,
     val lastSummary: String = "",
-    val lastUpdatedEpoch: Long = 0L
+    val lastUpdatedEpoch: Long = 0L,
+    val service: String = TransitService.EMT.code
 ) {
+    fun transitService(): TransitService = TransitService.fromCode(service)
+
+    fun isMetroBus(): Boolean = transitService() == TransitService.METROBUS
+
     fun selectedLines(): List<String> =
         selectedLinesCsv
             .split(",")

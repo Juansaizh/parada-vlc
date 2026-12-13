@@ -67,6 +67,10 @@ val OnArrivalSoonDark = Color(0xFF8FF0C8)
 
 val LineBadgeEmtRed = Color(0xFFD40A2E)
 val LineBadgeEmtNight = Color(0xFF154687)
+val LineBadgeMetroBusYellow = Color(0xFFF2B705)
+val OnLineBadgeMetroBusYellow = Color(0xFF1C1604)
+val MetroBusAccentLight = Color(0xFFD99B00)
+val MetroBusAccentDark = Color(0xFFF5C418)
 
 // Google Clock M3 Expressive swipe-to-delete pill & floating snackbar tokens
 val SwipeDeleteContainerDark = Color(0xFFFA6E66)

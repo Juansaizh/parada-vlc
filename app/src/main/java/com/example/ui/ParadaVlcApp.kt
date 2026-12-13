@@ -441,6 +441,7 @@ fun ParadaVlcApp(
                             allStops = allStops,
                             mapState = mapState,
                             isActiveTab = isMapTabActive,
+                            onSelectService = viewModel::selectTransitService,
                             onSearchQueryChange = viewModel::updateSearchQuery,
                             onToggleFavoritesFilter = viewModel::toggleFavoritesFilter,
                             onToggleListMode = viewModel::toggleListMode,
@@ -513,9 +514,12 @@ fun ParadaVlcApp(
                                             }
                                         }
                                 ) {
+                                    val emtCount = remember(allStops) { allStops.count { !it.isMetroBus() } }
+                                    val metroBusCount = remember(allStops) { allStops.count { it.isMetroBus() } }
                                     SettingsScreen(
                                         preferences = preferences,
-                                        cachedStopCount = allStops.size,
+                                        emtStopCount = emtCount,
+                                        metroBusStopCount = metroBusCount,
                                         isSyncingCatalog = mapState.isSyncingCatalog,
                                         canScheduleExactAlarms = viewModel.canScheduleExactAlarms(),
                                         onToggleDynamicColor = viewModel::setUseDynamicColor,

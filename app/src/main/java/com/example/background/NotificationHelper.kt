@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.BusAlertEntity
+import com.example.data.local.TransitService
 import com.example.data.remote.BusArrival
 import com.example.ui.components.EmtLineStyle
 
@@ -89,7 +90,10 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopTitle = alert.stopName.ifBlank { "Parada EMT" }
+        val service = alert.transitService()
+        val stopTitle = alert.stopName.ifBlank {
+            if (service == TransitService.METROBUS) "Parada MetroBus" else "Parada EMT"
+        }
         val sortedArrivals = matchingArrivals.sortedWith(
             compareBy<BusArrival> { it.minutesRemaining }.thenBy { it.line }
         )
@@ -97,7 +101,7 @@ object NotificationHelper {
         // Accessibility / Wear / fallback summary text
         val fallbackSummary = when {
             sortedArrivals.isNotEmpty() -> sortedArrivals.take(2).joinToString("  |  ", transform = ::formatArrivalLine)
-            statusError != null -> "Sin conexión con EMT"
+            statusError != null -> if (service == TransitService.METROBUS) "Sin horario MetroBus" else "Sin conexión con EMT"
             else -> {
                 val tracked = alert.selectedLines()
                 if (tracked.isNotEmpty()) {
@@ -111,6 +115,7 @@ object NotificationHelper {
         val collapsedViews = buildCollapsedRemoteViews(
             context = context,
             stopTitle = stopTitle,
+            service = service,
             arrivals = sortedArrivals,
             fallbackStatus = if (sortedArrivals.isEmpty()) fallbackSummary else null
         )
@@ -118,6 +123,7 @@ object NotificationHelper {
         val expandedViews = buildExpandedRemoteViews(
             context = context,
             stopTitle = stopTitle,
+            service = service,
             arrivals = sortedArrivals,
             fallbackStatus = if (sortedArrivals.isEmpty()) fallbackSummary else null
         )
@@ -145,6 +151,7 @@ object NotificationHelper {
     private fun buildCollapsedRemoteViews(
         context: Context,
         stopTitle: String,
+        service: TransitService,
         arrivals: List<BusArrival>,
         fallbackStatus: String?
     ): RemoteViews {
@@ -186,7 +193,8 @@ object NotificationHelper {
                 isArrivingNow = first.isArrivingNow,
                 isDarkSurface = isNightUi,
                 widthPx = 160,
-                heightPx = 184
+                heightPx = 184,
+                service = service
             )
         )
 
@@ -196,6 +204,7 @@ object NotificationHelper {
     private fun buildExpandedRemoteViews(
         context: Context,
         stopTitle: String,
+        service: TransitService,
         arrivals: List<BusArrival>,
         fallbackStatus: String?
     ): RemoteViews {
@@ -249,7 +258,8 @@ object NotificationHelper {
                 isArrivingNow = nextBus.isArrivingNow,
                 isDarkSurface = isNightUi,
                 widthPx = 176,
-                heightPx = 352
+                heightPx = 352,
+                service = service
             )
         )
 
@@ -261,7 +271,12 @@ object NotificationHelper {
                 views.setViewVisibility(rowIds[i], View.VISIBLE)
                 views.setImageViewBitmap(
                     badgeIds[i],
-                    EmtLineStyle.renderBadgeBitmap(context, arrival.line, sizePx = 144)
+                    EmtLineStyle.renderBadgeBitmap(
+                        context = context,
+                        line = arrival.line,
+                        sizePx = 144,
+                        service = service
+                    )
                 )
                 views.setTextViewText(clockIds[i], arrival.estimatedClockTime)
                 val etaText = if (arrival.isArrivingNow) "Próximo" else "${arrival.minutesRemaining} min"

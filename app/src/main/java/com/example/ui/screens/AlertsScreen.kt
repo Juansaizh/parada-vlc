@@ -82,7 +82,10 @@ import com.example.R
 import com.example.background.AlertScheduler
 import com.example.data.local.BusAlertEntity
 import com.example.ui.components.EmtLineBadge
+import com.example.ui.theme.LineBadgeMetroBusYellow
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MetroBusAccentDark
+import com.example.ui.theme.OnLineBadgeMetroBusYellow
 import com.example.ui.theme.OnSwipeDeleteDark
 import com.example.ui.theme.OnSwipeDeleteLight
 import com.example.ui.theme.SwipeDeleteContainerDark
@@ -603,7 +606,7 @@ private fun BusRoutineCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Row 3: Structured single-line transit footer (EMT circles + stop name)
+            // Row 3: Structured single-line transit footer (EMT/MetroBus badges + stop name)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -611,6 +614,19 @@ private fun BusRoutineCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (alert.isMetroBus()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.24f else 0.34f)
+                    ) {
+                        Text(
+                            text = "MetroBus",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 if (lines.isEmpty()) {
                     Surface(
                         shape = CircleShape,
@@ -624,10 +640,12 @@ private fun BusRoutineCard(
                         )
                     }
                 } else {
+                    val alertService = alert.transitService()
                     lines.take(4).forEach { line ->
                         EmtLineBadge(
                             line = line,
-                            size = 22.dp
+                            size = 22.dp,
+                            service = alertService
                         )
                     }
                     if (lines.size > 4) {

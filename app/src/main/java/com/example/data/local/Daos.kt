@@ -17,11 +17,17 @@ interface EmtStopDao {
     @Query("SELECT COUNT(*) FROM emt_stops")
     suspend fun countStops(): Int
 
+    @Query("SELECT COUNT(*) FROM emt_stops WHERE service = :service")
+    suspend fun countStopsByService(service: String): Int
+
     @Query("SELECT * FROM emt_stops WHERE stopId = :stopId LIMIT 1")
     suspend fun getStopById(stopId: Int): EmtStopEntity?
 
     @Query("SELECT stopId FROM emt_stops WHERE isFavorite = 1")
     suspend fun getFavoriteStopIds(): List<Int>
+
+    @Query("SELECT stopId FROM emt_stops WHERE isFavorite = 1 AND service = :service")
+    suspend fun getFavoriteStopIdsByService(service: String): List<Int>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(stops: List<EmtStopEntity>)
@@ -31,6 +37,9 @@ interface EmtStopDao {
 
     @Query("SELECT * FROM emt_stops WHERE customName != ''")
     suspend fun getCustomNamedStops(): List<EmtStopEntity>
+
+    @Query("SELECT * FROM emt_stops WHERE customName != '' AND service = :service")
+    suspend fun getCustomNamedStopsByService(service: String): List<EmtStopEntity>
 
     @Query("UPDATE emt_stops SET isFavorite = :isFavorite WHERE stopId = :stopId")
     suspend fun setFavorite(stopId: Int, isFavorite: Boolean)

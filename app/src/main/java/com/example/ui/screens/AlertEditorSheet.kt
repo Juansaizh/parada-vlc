@@ -88,10 +88,16 @@ import com.example.R
 import com.example.background.AlertScheduler
 import com.example.data.local.BusAlertEntity
 import com.example.data.local.EmtStopEntity
+import com.example.data.local.TransitService
 import com.example.ui.AlertEditorState
 import com.example.ui.components.EmtLineBadge
 import com.example.ui.components.WeekdayPillRow
+import com.example.ui.theme.LineBadgeEmtRed
+import com.example.ui.theme.LineBadgeMetroBusYellow
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MetroBusAccentDark
+import com.example.ui.theme.MetroBusAccentLight
+import com.example.ui.theme.OnLineBadgeMetroBusYellow
 import com.example.ui.theme.TabularClockLargeStyle
 import java.util.Locale
 
@@ -465,7 +471,7 @@ fun AlertEditorSheet(
                     }
                 }
 
-                // Tile B: Parada EMT — shows chosen stop directly with 1-tap Map & Cambiar, or direct search if empty
+                // Tile B: Parada (EMT o MetroBus) — shows chosen stop directly with 1-tap Map & Cambiar, or direct search if empty
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = tileColor,
@@ -473,6 +479,13 @@ fun AlertEditorSheet(
                 ) {
                     val chosenStop = state.selectedStop
                     if (chosenStop != null) {
+                        val chosenCode = chosenStop.displayStopCode()
+                        val chosenServiceLabel = if (chosenStop.isMetroBus()) "MetroBus" else "EMT"
+                        val chosenTint = if (chosenStop.isMetroBus()) {
+                            if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -482,7 +495,7 @@ fun AlertEditorSheet(
                             Icon(
                                 imageVector = Icons.Outlined.DirectionsBus,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = chosenTint,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(14.dp))
@@ -496,9 +509,9 @@ fun AlertEditorSheet(
                                 )
                                 Text(
                                     text = if (chosenStop.hasCustomName()) {
-                                        "${chosenStop.name} · #${chosenStop.stopId}"
+                                        "$chosenServiceLabel · ${chosenStop.name} · #$chosenCode"
                                     } else {
-                                        "Parada #${chosenStop.stopId}"
+                                        "$chosenServiceLabel · Parada #$chosenCode"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -540,7 +553,7 @@ fun AlertEditorSheet(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
-                                    text = "Parada EMT",
+                                    text = "Parada (EMT o MetroBus)",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -565,8 +578,10 @@ fun AlertEditorSheet(
                                 } else {
                                     allStops.filter { stop ->
                                         stop.stopId.toString().contains(q) ||
+                                            stop.displayStopCode().lowercase().contains(q) ||
                                             stop.customName.lowercase().contains(q) ||
                                             stop.name.lowercase().contains(q) ||
+                                            stop.transitService().shortName.lowercase().contains(q) ||
                                             stop.parsedLines().any { it.lowercase() == q }
                                     }.take(5)
                                 }
@@ -583,6 +598,7 @@ fun AlertEditorSheet(
                             ) {
                                 Column {
                                     suggestions.forEachIndexed { idx, stop ->
+                                        val isMetro = stop.isMetroBus()
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -590,10 +606,26 @@ fun AlertEditorSheet(
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = if (isMetro) LineBadgeMetroBusYellow else LineBadgeEmtRed
+                                            ) {
+                                                Text(
+                                                    text = if (isMetro) "MB" else "EMT",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = if (isMetro) OnLineBadgeMetroBusYellow else androidx.compose.ui.graphics.Color.White,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                text = "#${stop.stopId}",
+                                                text = "#${stop.displayStopCode()}",
                                                 style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = if (isMetro) {
+                                                    if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                                                } else {
+                                                    MaterialTheme.colorScheme.primary
+                                                }
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Column(modifier = Modifier.weight(1f)) {
@@ -744,7 +776,8 @@ fun AlertEditorSheet(
                                         EmtLineBadge(
                                             line = line,
                                             size = 40.dp,
-                                            outlined = !isSelected
+                                            outlined = !isSelected,
+                                            service = state.selectedStop?.transitService() ?: TransitService.EMT
                                         )
                                     }
                                 }

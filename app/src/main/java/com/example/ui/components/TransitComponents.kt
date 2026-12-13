@@ -29,27 +29,40 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.BusAlertEntity
+import com.example.data.local.TransitService
 import com.example.ui.theme.ArrivalSoonContainerDark
 import com.example.ui.theme.ArrivalSoonContainerLight
 import com.example.ui.theme.LineBadgeEmtNight
 import com.example.ui.theme.LineBadgeEmtRed
+import com.example.ui.theme.LineBadgeMetroBusYellow
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MetroBusAccentDark
+import com.example.ui.theme.MetroBusAccentLight
 import com.example.ui.theme.OnArrivalSoonDark
 import com.example.ui.theme.OnArrivalSoonLight
+import com.example.ui.theme.OnLineBadgeMetroBusYellow
 
 @Composable
 fun EmtLineBadge(
     line: String,
     modifier: Modifier = Modifier,
     size: Dp = 32.dp,
-    outlined: Boolean = false
+    outlined: Boolean = false,
+    service: TransitService = TransitService.EMT
 ) {
     val dark = LocalIsDarkTheme.current
     val clean = EmtLineStyle.normalizeLineCode(line)
-    val isNightOnly = EmtLineStyle.isNightOnlyLine(clean)
-    val hasNightCrescent = EmtLineStyle.hasNightCrescent(clean)
-    val badgeColor = if (isNightOnly) LineBadgeEmtNight else LineBadgeEmtRed
+    val isMetroBus = service == TransitService.METROBUS
+    val isNightOnly = !isMetroBus && EmtLineStyle.isNightOnlyLine(clean)
+    val hasNightCrescent = !isMetroBus && EmtLineStyle.hasNightCrescent(clean)
+    val badgeColor = when {
+        isMetroBus -> LineBadgeMetroBusYellow
+        isNightOnly -> LineBadgeEmtNight
+        else -> LineBadgeEmtRed
+    }
     val outlinedAccent = when {
+        isMetroBus && dark -> MetroBusAccentDark
+        isMetroBus -> MetroBusAccentLight
         !dark -> badgeColor
         isNightOnly -> Color(0xFF8AB4F8)
         else -> Color(0xFFFF7B7E)
@@ -60,16 +73,21 @@ fun EmtLineBadge(
         MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val fontSize = when {
-        clean.length >= 3 -> (size.value * 0.39f).sp
+        clean.length >= 4 -> (size.value * 0.30f).sp
+        clean.length == 3 -> (size.value * 0.38f).sp
         clean.length == 2 -> (size.value * 0.49f).sp
         else -> (size.value * 0.58f).sp
     }
+
+    val filledBorder = if (!outlined && isMetroBus && !dark) {
+        BorderStroke(0.8.dp, MetroBusAccentLight.copy(alpha = 0.6f))
+    } else null
 
     Surface(
         modifier = modifier.size(size),
         shape = CircleShape,
         color = if (outlined) outlinedBg else badgeColor,
-        border = if (outlined) BorderStroke(1.6.dp, outlinedAccent) else null
+        border = if (outlined) BorderStroke(1.6.dp, outlinedAccent) else filledBorder
     ) {
         Box(
             modifier = Modifier
@@ -116,7 +134,11 @@ fun EmtLineBadge(
                     letterSpacing = if (clean.length >= 3) (-0.3).sp else 0.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
-                color = if (outlined) outlinedAccent else Color.White,
+                color = when {
+                    outlined -> outlinedAccent
+                    isMetroBus -> OnLineBadgeMetroBusYellow
+                    else -> Color.White
+                },
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false

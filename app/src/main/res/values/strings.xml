@@ -12,7 +12,7 @@
     <string name="home_subtitle_none">Sin avisos activos programados</string>
     <string name="home_new_alert">Nuevo aviso</string>
     <string name="home_empty_title">Aún no tienes avisos de bus</string>
-    <string name="home_empty_body">Elige tu parada de la EMT València, tu línea y tu franja horaria. Tu Pixel te avisará en vivo con la hora exacta del próximo autobús.</string>
+    <string name="home_empty_body">Elige tu parada de EMT València o MetroBus, tu línea y tu franja horaria. Tu Pixel te avisará con la hora exacta del próximo autobús.</string>
     <string name="home_empty_cta">Crear primer aviso</string>
     <string name="home_test_notification">Probar aviso</string>
     <string name="home_refresh_now">Ver ahora</string>
@@ -31,6 +31,9 @@
 
     <!-- Map & Stops Screen -->
     <string name="map_search_placeholder">Buscar parada, calle o línea…</string>
+    <string name="map_search_placeholder_metrobus">Buscar parada MetroBus o línea…</string>
+    <string name="map_service_selector_desc">Cambiar servicio de autobús</string>
+    <string name="map_scheduled_badge">Horario oficial</string>
     <string name="map_chip_nearby">Cerca de mí</string>
     <string name="map_chip_favorites">Favoritas</string>
     <string name="map_chip_list">Lista</string>
@@ -39,7 +42,9 @@
     <string name="map_open_google_maps">Abrir en Google Maps</string>
     <string name="map_open_emt_web">Ver en web EMT</string>
     <string name="map_no_arrivals">Sin estimaciones disponibles ahora mismo</string>
+    <string name="map_no_arrivals_metrobus">Sin salidas programadas en las próximas 3 h</string>
     <string name="map_loading_arrivals">Consultando tiempos reales EMT…</string>
+    <string name="map_loading_arrivals_metrobus">Consultando horario oficial MetroBus…</string>
     <string name="map_syncing_catalog">Sincronizando paradas de València…</string>
     <string name="map_retry">Reintentar</string>
     <string name="map_fallback_hint">Mapa interactivo de València · Añade MAPS_API_KEY en Secrets para teselas Google Maps</string>
@@ -49,7 +54,7 @@
     <!-- Alert Editor Sheet -->
     <string name="editor_title_new">Nuevo aviso de bus</string>
     <string name="editor_title_edit">Editar aviso</string>
-    <string name="editor_step_stop">1. Parada EMT</string>
+    <string name="editor_step_stop">1. Parada</string>
     <string name="editor_step_lines">2. Línea(s) de autobús</string>
     <string name="editor_step_window">3. Franja horaria y días</string>
     <string name="editor_label_hint">Etiqueta opcional (ej. Trabajo, Vuelta)</string>
@@ -66,7 +71,7 @@
     <string name="settings_title">Ajustes</string>
     <string name="settings_section_pixel">Salud de avisos en Pixel</string>
     <string name="settings_section_appearance">Apariencia</string>
-    <string name="settings_section_data">Catálogo EMT València</string>
+    <string name="settings_section_data">Catálogos EMT y MetroBus</string>
     <string name="settings_dynamic_color">Material You dinámico</string>
     <string name="settings_dynamic_color_sub">Usa los colores del fondo de pantalla de tu Pixel</string>
     <string name="settings_theme_mode">Modo de tema</string>

@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -61,12 +62,15 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -99,6 +103,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -107,6 +112,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -121,6 +127,7 @@ import kotlin.math.abs
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.local.EmtStopEntity
+import com.example.data.local.TransitService
 import com.example.data.remote.BusArrival
 import com.example.data.repository.EmtTransitRepository
 import com.example.ui.MapScreenUiState
@@ -131,7 +138,12 @@ import com.example.ui.components.LiveMapLocationSource
 import com.example.ui.components.ValenciaMapSurface
 import com.example.ui.components.formatDistanceMeters
 import com.example.ui.components.routeAccentColor
+import com.example.ui.theme.LineBadgeEmtRed
+import com.example.ui.theme.LineBadgeMetroBusYellow
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MetroBusAccentDark
+import com.example.ui.theme.MetroBusAccentLight
+import com.example.ui.theme.OnLineBadgeMetroBusYellow
 import com.example.ui.theme.TabularClockMediumStyle
 import com.example.ui.theme.TabularCodeSmallStyle
 import com.google.android.gms.location.LocationCallback
@@ -145,6 +157,7 @@ import com.google.android.gms.location.Priority
 fun MapStopsScreen(
     allStops: List<EmtStopEntity>,
     mapState: MapScreenUiState,
+    onSelectService: (TransitService) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onToggleFavoritesFilter: () -> Unit,
     onToggleListMode: () -> Unit,
@@ -317,6 +330,7 @@ fun MapStopsScreen(
 
     val filteredStops = remember(
         allStops,
+        mapState.selectedService,
         mapState.searchQuery,
         mapState.showFavoritesOnly,
         mapState.userLatitude,
@@ -324,13 +338,15 @@ fun MapStopsScreen(
     ) {
         val q = mapState.searchQuery.trim().lowercase()
         val base = allStops.filter { stop ->
+            val serviceMatch = stop.transitService() == mapState.selectedService
             val favMatch = !mapState.showFavoritesOnly || stop.isFavorite
             val queryMatch = q.isEmpty() ||
                 stop.stopId.toString().contains(q) ||
+                stop.displayStopCode().lowercase().contains(q) ||
                 stop.customName.lowercase().contains(q) ||
                 stop.name.lowercase().contains(q) ||
                 stop.parsedLines().any { it.lowercase() == q || "l${it.lowercase()}" == q }
-            favMatch && queryMatch
+            serviceMatch && favMatch && queryMatch
         }
         val uLat = mapState.userLatitude
         val uLon = mapState.userLongitude
@@ -358,6 +374,7 @@ fun MapStopsScreen(
             stops = filteredStops,
             selectedStop = mapState.selectedStop,
             activeRoute = mapState.activeRoute,
+            selectedService = mapState.selectedService,
             userLat = mapState.userLatitude,
             userLon = mapState.userLongitude,
             savedCameraLat = mapState.cameraLatitude,
@@ -378,55 +395,23 @@ fun MapStopsScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // List layer smoothly fades over the live map without unmounting it
+        // List layer smoothly overlays the live map; pulling down at the top of the list glides back to Map mode
         AnimatedVisibility(
             visible = mapState.isListMode,
-            enter = fadeIn(animationSpec = tween(durationMillis = 170)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 140)),
+            enter = fadeIn(animationSpec = tween(durationMillis = 160)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 110)),
             modifier = Modifier.fillMaxSize()
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent().changes.forEach { it.consume() }
-                            }
-                        }
-                    }
-            ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 80.dp,
-                        bottom = if (mapState.selectedStop != null) 340.dp else 176.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(filteredStops.take(120), key = { it.stopId }) { stop ->
-                        val dist = if (mapState.userLatitude != null && mapState.userLongitude != null) {
-                            EmtTransitRepository.distanceMeters(
-                                mapState.userLatitude,
-                                mapState.userLongitude,
-                                stop.latitude,
-                                stop.longitude
-                            )
-                        } else null
-                        StopListCard(
-                            stop = stop,
-                            distanceMeters = dist,
-                            onClick = { onSelectStop(stop) },
-                            onToggleFavorite = { onToggleFavorite(stop) }
-                        )
-                    }
-                }
-            }
+            StopListPullToMapLayer(
+                stops = filteredStops,
+                userLatitude = mapState.userLatitude,
+                userLongitude = mapState.userLongitude,
+                hasSelectedStop = mapState.selectedStop != null,
+                availableHeight = availableHeight,
+                onSelectStop = onSelectStop,
+                onToggleFavorite = onToggleFavorite,
+                onDismissToMap = onToggleListMode
+            )
         }
 
         // In list mode, tapping anywhere outside the open stop sheet dismisses it smoothly
@@ -456,7 +441,7 @@ fun MapStopsScreen(
         }
         val isStopSheetOpen = mapState.selectedStop != null
 
-        // Top Floating Google Maps-style Search Bar
+        // Top Floating Search Bar + Top-Right Transit Service Selector Dropdown
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -465,78 +450,105 @@ fun MapStopsScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = floatingSurfaceColor,
-                border = subtleDarkBorder,
-                shadowElevation = 4.dp,
-                tonalElevation = 2.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(isStopSheetOpen) {
-                        if (isStopSheetOpen) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                requestSmoothDismissSheet()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = floatingSurfaceColor,
+                    border = subtleDarkBorder,
+                    shadowElevation = 4.dp,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .pointerInput(isStopSheetOpen) {
+                            if (isStopSheetOpen) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    requestSmoothDismissSheet()
+                                }
+                            }
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 54.dp)
+                            .padding(start = 16.dp, end = if (mapState.searchQuery.isNotEmpty()) 4.dp else 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (mapState.searchQuery.isEmpty()) {
+                                Text(
+                                    text = stringResource(
+                                        if (mapState.selectedService == TransitService.METROBUS) {
+                                            R.string.map_search_placeholder_metrobus
+                                        } else {
+                                            R.string.map_search_placeholder
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = mapState.searchQuery,
+                                onValueChange = onSearchQueryChange,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused && isStopSheetOpen) {
+                                            requestSmoothDismissSheet()
+                                        }
+                                    }
+                                    .testTag("map_search_input")
+                            )
+                        }
+                        if (mapState.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Limpiar búsqueda"
+                                )
                             }
                         }
                     }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 54.dp)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (mapState.searchQuery.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.map_search_placeholder),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = mapState.searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { focusState ->
-                                    if (focusState.isFocused && isStopSheetOpen) {
-                                        requestSmoothDismissSheet()
-                                    }
-                                }
-                                .testTag("map_search_input")
-                        )
-                    }
-                    if (mapState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = "Limpiar búsqueda"
-                            )
-                        }
-                    }
                 }
+
+                TransitServiceSelectorMenu(
+                    selectedService = mapState.selectedService,
+                    floatingSurfaceColor = floatingSurfaceColor,
+                    subtleDarkBorder = subtleDarkBorder,
+                    onSelectService = { chosen ->
+                        focusManager.clearFocus()
+                        onSelectService(chosen)
+                    }
+                )
             }
 
             if (mapState.isSyncingCatalog) {
                 Spacer(modifier = Modifier.height(6.dp))
                 LinearProgressIndicator(
+                    color = if (mapState.selectedService == TransitService.METROBUS) {
+                        if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
@@ -575,6 +587,12 @@ fun MapStopsScreen(
                 ) {
                     LazyColumn {
                         items(filteredStops.take(8), key = { it.stopId }) { stop ->
+                            val stopCode = stop.displayStopCode()
+                            val iconTint = if (stop.isMetroBus()) {
+                                if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -589,7 +607,7 @@ fun MapStopsScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.DirectionsBus,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = iconTint,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -602,9 +620,9 @@ fun MapStopsScreen(
                                     )
                                     Text(
                                         text = if (stop.hasCustomName()) {
-                                            "${stop.name} · #${stop.stopId}"
+                                            "${stop.name} · #$stopCode"
                                         } else {
-                                            "#${stop.stopId} · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
+                                            "#$stopCode · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -791,6 +809,152 @@ fun MapStopsScreen(
 }
 
 @Composable
+private fun TransitServiceSelectorMenu(
+    selectedService: TransitService,
+    floatingSurfaceColor: Color,
+    subtleDarkBorder: BorderStroke?,
+    onSelectService: (TransitService) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val isDark = LocalIsDarkTheme.current
+    val isMetroBus = selectedService == TransitService.METROBUS
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "service_chevron_rotation"
+    )
+    val badgeColor = if (isMetroBus) LineBadgeMetroBusYellow else LineBadgeEmtRed
+    val badgeIconTint = if (isMetroBus) OnLineBadgeMetroBusYellow else Color.White
+    val selectorBorder = if (isMetroBus) {
+        BorderStroke(1.2.dp, (if (isDark) MetroBusAccentDark else MetroBusAccentLight).copy(alpha = 0.72f))
+    } else {
+        subtleDarkBorder
+    }
+
+    Box {
+        Surface(
+            onClick = { expanded = true },
+            shape = CircleShape,
+            color = floatingSurfaceColor,
+            border = selectorBorder,
+            shadowElevation = 4.dp,
+            tonalElevation = 2.dp,
+            modifier = Modifier
+                .heightIn(min = 54.dp)
+                .testTag("service_selector_button")
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = badgeColor,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.DirectionsBus,
+                            contentDescription = null,
+                            tint = badgeIconTint,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = selectedService.shortName,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.map_service_selector_desc),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = floatingSurfaceColor
+        ) {
+            TransitService.entries.forEach { service ->
+                val isSelected = service == selectedService
+                val dotColor = if (service == TransitService.METROBUS) LineBadgeMetroBusYellow else LineBadgeEmtRed
+                val dotContent = if (service == TransitService.METROBUS) OnLineBadgeMetroBusYellow else Color.White
+                val optionTag = if (service == TransitService.METROBUS) {
+                    "service_option_metrobus"
+                } else {
+                    "service_option_emt"
+                }
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = dotColor,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DirectionsBus,
+                                        contentDescription = null,
+                                        tint = dotContent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = service.displayName,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = service.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Servicio activo",
+                                    tint = if (service == TransitService.METROBUS) {
+                                        if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectService(service)
+                    },
+                    modifier = Modifier.testTag(optionTag)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ActiveRoutePill(
     activeRoute: com.example.ui.ActiveRouteUiState,
     floatingSurfaceColor: Color,
@@ -799,7 +963,7 @@ private fun ActiveRoutePill(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
-    val routeAccent = routeAccentColor(isDark)
+    val routeAccent = routeAccentColor(isDark, activeRoute.service)
     val canReopenStop = activeRoute.originStopId != null
     Surface(
         shape = CircleShape,
@@ -830,7 +994,11 @@ private fun ActiveRoutePill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                EmtLineBadge(line = activeRoute.line, size = 24.dp)
+                EmtLineBadge(
+                    line = activeRoute.line,
+                    size = 24.dp,
+                    service = activeRoute.service
+                )
                 Text(
                     text = "Ruta ${activeRoute.line}",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -849,6 +1017,25 @@ private fun ActiveRoutePill(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                } else if (activeRoute.service == TransitService.METROBUS) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DirectionsBus,
+                            contentDescription = null,
+                            tint = routeAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.map_scheduled_badge),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 } else {
                     val busCount = activeRoute.buses.size
                     val busLabel = when (busCount) {
@@ -892,6 +1079,200 @@ private fun ActiveRoutePill(
                         modifier = Modifier.size(17.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopListPullToMapLayer(
+    stops: List<EmtStopEntity>,
+    userLatitude: Double?,
+    userLongitude: Double?,
+    hasSelectedStop: Boolean,
+    availableHeight: Dp,
+    onSelectStop: (EmtStopEntity) -> Unit,
+    onToggleFavorite: (EmtStopEntity) -> Unit,
+    onDismissToMap: () -> Unit
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+    val stopListState = rememberLazyListState()
+    val pullDownOffsetPx = remember { Animatable(0f) }
+
+    val dismissThresholdPx = with(density) { 104.dp.toPx() }
+    val fastFlingThresholdPx = with(density) { 680.dp.toPx() }
+    val minFlingPullPx = with(density) { 24.dp.toPx() }
+    val exitDistancePx = with(density) { (availableHeight * 0.45f).toPx().coerceAtLeast(220.dp.toPx()) }
+
+    var isDismissingToMap by remember { mutableStateOf(false) }
+    var pullActive by remember { mutableStateOf(false) }
+    val latestOnDismissToMap by rememberUpdatedState(onDismissToMap)
+
+    val isAtTop by remember {
+        derivedStateOf {
+            stopListState.firstVisibleItemIndex == 0 && stopListState.firstVisibleItemScrollOffset == 0
+        }
+    }
+    val isPastThreshold by remember(dismissThresholdPx) {
+        derivedStateOf { pullDownOffsetPx.value >= dismissThresholdPx }
+    }
+    LaunchedEffect(isPastThreshold) {
+        if (isPastThreshold && !isDismissingToMap) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    fun applyPullDelta(deltaY: Float) {
+        if (isDismissingToMap) return
+        val next = (pullDownOffsetPx.value + deltaY).coerceAtLeast(0f)
+        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            pullDownOffsetPx.snapTo(next)
+        }
+    }
+
+    fun settlePull(velocityY: Float) {
+        if (isDismissingToMap) return
+        val current = pullDownOffsetPx.value
+        val shouldDismiss = current >= dismissThresholdPx ||
+            (current >= minFlingPullPx && velocityY > fastFlingThresholdPx)
+        if (shouldDismiss) {
+            isDismissingToMap = true
+            coroutineScope.launch {
+                pullDownOffsetPx.animateTo(
+                    targetValue = exitDistancePx,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    initialVelocity = velocityY.coerceAtLeast(0f)
+                )
+                latestOnDismissToMap()
+            }
+        } else {
+            coroutineScope.launch {
+                pullDownOffsetPx.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    initialVelocity = velocityY
+                )
+            }
+        }
+    }
+
+    val pullToMapNestedScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || isDismissingToMap) return Offset.Zero
+                val deltaY = available.y
+                if (deltaY == 0f) return Offset.Zero
+
+                // Already pulling down -> track finger 1:1 both down and back up
+                if (pullDownOffsetPx.value > 0f) {
+                    pullActive = true
+                    applyPullDelta(deltaY)
+                    return Offset(0f, deltaY)
+                }
+
+                // At top of list and swiping down -> pull list layer down to reveal live map
+                if (deltaY > 0f && isAtTop) {
+                    pullActive = true
+                    applyPullDelta(deltaY)
+                    return Offset(0f, deltaY)
+                }
+
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source != NestedScrollSource.UserInput || isDismissingToMap) return Offset.Zero
+                // Seamless single-swipe handoff after scrolling back to the very top
+                if (available.y > 0f && isAtTop) {
+                    pullActive = true
+                    applyPullDelta(available.y)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pullActive || pullDownOffsetPx.value > 0.5f) {
+                    pullActive = false
+                    settlePull(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (pullActive || (!isDismissingToMap && pullDownOffsetPx.value > 0.5f)) {
+                    pullActive = false
+                    settlePull(available.y)
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val pullProgress = (pullDownOffsetPx.value / dismissThresholdPx).coerceIn(0f, 2f)
+    val topCornerRadius = (pullProgress.coerceAtMost(1f) * 28f).dp
+    val layerAlpha = (1f - ((pullProgress - 0.65f) / 1.35f).coerceIn(0f, 0.92f))
+
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius),
+        shadowElevation = if (pullDownOffsetPx.value > 1f) 10.dp else 0.dp,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = pullDownOffsetPx.value
+                alpha = layerAlpha
+            }
+            .nestedScroll(pullToMapNestedScroll)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            }
+    ) {
+        LazyColumn(
+            state = stopListState,
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 80.dp,
+                bottom = if (hasSelectedStop) 340.dp else 176.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(stops.take(120), key = { it.stopId }) { stop ->
+                val dist = if (userLatitude != null && userLongitude != null) {
+                    EmtTransitRepository.distanceMeters(
+                        userLatitude,
+                        userLongitude,
+                        stop.latitude,
+                        stop.longitude
+                    )
+                } else null
+                StopListCard(
+                    stop = stop,
+                    distanceMeters = dist,
+                    onClick = { onSelectStop(stop) },
+                    onToggleFavorite = { onToggleFavorite(stop) }
+                )
             }
         }
     }
@@ -945,8 +1326,10 @@ private fun StopListCard(
                 }
                 Spacer(modifier = Modifier.height(3.dp))
                 val distLabel = formatDistanceMeters(distanceMeters)
+                val stopCode = stop.displayStopCode()
+                val codePrefix = if (stop.isMetroBus()) "MetroBus · #$stopCode" else "#$stopCode"
                 Text(
-                    text = if (distLabel != null) "#${stop.stopId} · $distLabel" else "Parada #${stop.stopId}",
+                    text = if (distLabel != null) "$codePrefix · $distLabel" else codePrefix,
                     style = TabularCodeSmallStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -957,7 +1340,13 @@ private fun StopListCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        lines.take(8).forEach { EmtLineBadge(line = it, size = 28.dp) }
+                        lines.take(8).forEach {
+                            EmtLineBadge(
+                                line = it,
+                                size = 28.dp,
+                                service = stop.transitService()
+                            )
+                        }
                     }
                 }
             }
@@ -1363,14 +1752,26 @@ private fun SelectedStopLiveSheet(
                         }
                         Spacer(modifier = Modifier.height(5.dp))
                         val distText = formatDistanceMeters(distanceMeters)
+                        val stopCode = stop.displayStopCode()
+                        val chipBg = if (stop.isMetroBus()) {
+                            LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.24f else 0.32f)
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        }
+                        val chipFg = if (stop.isMetroBus()) {
+                            if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        }
+                        val chipPrefix = if (stop.isMetroBus()) "MetroBus · #$stopCode" else "#$stopCode"
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                            color = chipBg
                         ) {
                             Text(
-                                text = if (distText != null) "#${stop.stopId} · $distText" else "#${stop.stopId}",
+                                text = if (distText != null) "$chipPrefix · $distText" else chipPrefix,
                                 style = TabularCodeSmallStyle,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = chipFg,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                             )
                         }
@@ -1514,7 +1915,10 @@ private fun SelectedStopLiveSheet(
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.4.dp)
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = stringResource(R.string.map_loading_arrivals),
+                                text = stringResource(
+                                    if (stop.isMetroBus()) R.string.map_loading_arrivals_metrobus
+                                    else R.string.map_loading_arrivals
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1522,6 +1926,7 @@ private fun SelectedStopLiveSheet(
                     }
 
                     is StopArrivalsUiState.Loaded -> {
+                        val isScheduledList = arrivalsState.arrivals.any { it.isScheduled }
                         Column(modifier = Modifier.fillMaxSize()) {
                             Row(
                                 modifier = Modifier
@@ -1530,11 +1935,29 @@ private fun SelectedStopLiveSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = "Próximos buses (${arrivalsState.arrivals.size})",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Próximos buses (${arrivalsState.arrivals.size})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (isScheduledList) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.22f else 0.28f)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.map_scheduled_badge),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 if (isListScrollable || isExpanded) {
                                     Text(
                                         text = if (isExpanded) "Ver menos" else "Ver todos",
@@ -1560,6 +1983,7 @@ private fun SelectedStopLiveSheet(
                                         activeRouteLine.equals(arrival.line, ignoreCase = true)
                                     ArrivalRow(
                                         arrival = arrival,
+                                        service = stop.transitService(),
                                         isRouteActive = isRouteActive,
                                         onClick = {
                                             focusManager.clearFocus()
@@ -1581,7 +2005,10 @@ private fun SelectedStopLiveSheet(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = stringResource(R.string.map_no_arrivals),
+                                text = stringResource(
+                                    if (stop.isMetroBus()) R.string.map_no_arrivals_metrobus
+                                    else R.string.map_no_arrivals
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1600,7 +2027,11 @@ private fun SelectedStopLiveSheet(
                                                 onToggleLineRoute(line)
                                             }
                                         ) {
-                                            EmtLineBadge(line = line, size = 32.dp)
+                                            EmtLineBadge(
+                                                line = line,
+                                                size = 32.dp,
+                                                service = stop.transitService()
+                                            )
                                         }
                                     }
                                 }
@@ -1639,7 +2070,11 @@ private fun SelectedStopLiveSheet(
                                                 onToggleLineRoute(line)
                                             }
                                         ) {
-                                            EmtLineBadge(line = line, size = 30.dp)
+                                            EmtLineBadge(
+                                                line = line,
+                                                size = 30.dp,
+                                                service = stop.transitService()
+                                            )
                                         }
                                     }
                                 }
@@ -1674,11 +2109,12 @@ private fun SelectedStopLiveSheet(
 @Composable
 private fun ArrivalRow(
     arrival: BusArrival,
+    service: TransitService,
     isRouteActive: Boolean,
     onClick: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
-    val routeAccent = routeAccentColor(isDark)
+    val routeAccent = routeAccentColor(isDark, service)
 
     Surface(
         onClick = onClick,
@@ -1703,7 +2139,7 @@ private fun ArrivalRow(
                 .padding(horizontal = if (isRouteActive) 8.dp else 2.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EmtLineBadge(line = arrival.line, size = 34.dp)
+            EmtLineBadge(line = arrival.line, size = 34.dp, service = service)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

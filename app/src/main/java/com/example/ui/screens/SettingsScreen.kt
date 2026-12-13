@@ -70,7 +70,8 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
-    cachedStopCount: Int,
+    emtStopCount: Int,
+    metroBusStopCount: Int,
     isSyncingCatalog: Boolean,
     canScheduleExactAlarms: Boolean,
     onToggleDynamicColor: (Boolean) -> Unit,
@@ -326,11 +327,17 @@ fun SettingsScreen(
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val lastSyncText = if (preferences.lastCatalogSyncEpoch > 0L) {
-                            val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-                            "Última sincronización: ${fmt.format(Date(preferences.lastCatalogSyncEpoch))}"
+                        val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+                        val latestSync = maxOf(preferences.lastCatalogSyncEpoch, preferences.lastMetroBusSyncEpoch)
+                        val lastSyncText = if (latestSync > 0L) {
+                            "Última sincronización: ${fmt.format(Date(latestSync))}"
                         } else {
-                            "Pendiente de sincronización completa con Open Data València"
+                            "Pendiente de sincronización con Open Data València y ATMV"
+                        }
+                        val stopsSummary = if (metroBusStopCount > 0) {
+                            "$emtStopCount EMT · $metroBusStopCount MetroBus en caché"
+                        } else {
+                            "$emtStopCount paradas EMT · MetroBus (ATMV) listo para descargar"
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,7 +349,7 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "$cachedStopCount paradas EMT en caché local",
+                                    text = stopsSummary,
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(

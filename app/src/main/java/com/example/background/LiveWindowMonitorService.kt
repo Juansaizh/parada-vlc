@@ -212,7 +212,7 @@ class LiveWindowMonitorService : Service() {
                 val eta = if (first.isArrivingNow) "Llegando" else "en ${first.minutesRemaining} min"
                 "Bus ${first.line} · ${first.estimatedClockTime} ($eta)"
             }
-            errorMsg != null -> "Sin conexión EMT"
+            errorMsg != null -> if (alert.isMetroBus()) "Sin horario MetroBus" else "Sin conexión EMT"
             else -> "Sin buses próximos"
         }
         withContext(Dispatchers.IO) {
@@ -299,7 +299,7 @@ class LiveWindowMonitorService : Service() {
         val placeholderAlert = BusAlertEntity(
             id = alertId,
             stopId = 0,
-            stopName = "Consultando EMT València…",
+            stopName = "Consultando próximos buses…",
             startHour = 0,
             startMinute = 0,
             endHour = 0,

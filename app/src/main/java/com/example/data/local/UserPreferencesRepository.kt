@@ -27,7 +27,9 @@ data class UserPreferences(
     val useDynamicColor: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val refreshIntervalSeconds: Int = 60,
-    val lastCatalogSyncEpoch: Long = 0L
+    val lastCatalogSyncEpoch: Long = 0L,
+    val lastMetroBusSyncEpoch: Long = 0L,
+    val selectedService: TransitService = TransitService.EMT
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -36,16 +38,21 @@ class UserPreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val REFRESH_INTERVAL_SECONDS = intPreferencesKey("refresh_interval_seconds")
         val LAST_CATALOG_SYNC_EPOCH = longPreferencesKey("last_catalog_sync_epoch")
+        val LAST_METROBUS_SYNC_EPOCH = longPreferencesKey("last_metrobus_sync_epoch")
+        val SELECTED_SERVICE = stringPreferencesKey("selected_service")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.paradaDataStore.data.map { prefs ->
         val modeName = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
         val themeMode = ThemeMode.entries.firstOrNull { it.name == modeName } ?: ThemeMode.SYSTEM
+        val selectedService = TransitService.fromCode(prefs[Keys.SELECTED_SERVICE])
         UserPreferences(
             useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
             themeMode = themeMode,
             refreshIntervalSeconds = (prefs[Keys.REFRESH_INTERVAL_SECONDS] ?: 60).coerceIn(30, 180),
-            lastCatalogSyncEpoch = prefs[Keys.LAST_CATALOG_SYNC_EPOCH] ?: 0L
+            lastCatalogSyncEpoch = prefs[Keys.LAST_CATALOG_SYNC_EPOCH] ?: 0L,
+            lastMetroBusSyncEpoch = prefs[Keys.LAST_METROBUS_SYNC_EPOCH] ?: 0L,
+            selectedService = selectedService
         )
     }
 
@@ -65,5 +72,13 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLastCatalogSyncEpoch(epochMillis: Long) {
         context.paradaDataStore.edit { it[Keys.LAST_CATALOG_SYNC_EPOCH] = epochMillis }
+    }
+
+    suspend fun setLastMetroBusSyncEpoch(epochMillis: Long) {
+        context.paradaDataStore.edit { it[Keys.LAST_METROBUS_SYNC_EPOCH] = epochMillis }
+    }
+
+    suspend fun setSelectedService(service: TransitService) {
+        context.paradaDataStore.edit { it[Keys.SELECTED_SERVICE] = service.code }
     }
 }

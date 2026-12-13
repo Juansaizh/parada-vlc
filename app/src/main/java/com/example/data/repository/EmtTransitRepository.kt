@@ -2,11 +2,13 @@ package com.example.data.repository
 
 import com.example.data.local.EmtStopDao
 import com.example.data.local.EmtStopEntity
+import com.example.data.local.TransitService
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.ArrivalFetchResult
 import com.example.data.remote.EmtRealtimeClient
 import com.example.data.remote.EmtRouteClient
 import com.example.data.remote.LiveBusPosition
+import com.example.data.remote.MetroBusGtfsClient
 import com.example.data.remote.OpenDataValenciaApi
 import com.example.data.remote.RoutePoint
 import com.example.data.remote.ValenciaSeedStops
@@ -31,31 +33,74 @@ class EmtTransitRepository(
     private val openDataApi: OpenDataValenciaApi,
     private val realtimeClient: EmtRealtimeClient,
     private val routeClient: EmtRouteClient,
+    private val metroBusClient: MetroBusGtfsClient,
     private val prefsRepo: UserPreferencesRepository
 ) {
     val allStopsFlow: Flow<List<EmtStopEntity>> = stopDao.observeAllStops()
 
     suspend fun ensureSeededAndSyncIfNeeded(): CatalogSyncStatus = withContext(Dispatchers.IO) {
-        val existingCount = stopDao.countStops()
-        if (existingCount == 0) {
+        val existingEmtCount = stopDao.countStopsByService(TransitService.EMT.code)
+        if (existingEmtCount == 0) {
             stopDao.upsertAll(ValenciaSeedStops.initialStops)
         }
 
         val prefs = prefsRepo.getCurrentPreferences()
         val staleThresholdMs = 3L * 24L * 60L * 60L * 1000L // 3 days
-        val needsFullSync = existingCount < 100 ||
+        val needsFullSync = existingEmtCount < 100 ||
             (System.currentTimeMillis() - prefs.lastCatalogSyncEpoch) > staleThresholdMs
 
         if (needsFullSync) {
             syncCatalogFromOpenData()
         } else {
+            CatalogSyncStatus(syncedCount = existingEmtCount, fromNetwork = false)
+        }
+    }
+
+    suspend fun ensureMetroBusSyncedIfNeeded(): CatalogSyncStatus = withContext(Dispatchers.IO) {
+        val existingCount = stopDao.countStopsByService(TransitService.METROBUS.code)
+        val prefs = prefsRepo.getCurrentPreferences()
+        val staleThresholdMs = 3L * 24L * 60L * 60L * 1000L
+        val needsSync = existingCount == 0 ||
+            !metroBusClient.hasCachedFeed() ||
+            (System.currentTimeMillis() - prefs.lastMetroBusSyncEpoch) > staleThresholdMs
+
+        if (needsSync) {
+            syncMetroBusCatalog(forceDownload = existingCount == 0 || !metroBusClient.hasCachedFeed() ||
+                (System.currentTimeMillis() - prefs.lastMetroBusSyncEpoch) > staleThresholdMs)
+        } else {
             CatalogSyncStatus(syncedCount = existingCount, fromNetwork = false)
         }
     }
 
+    suspend fun syncMetroBusCatalog(forceDownload: Boolean = true): CatalogSyncStatus = withContext(Dispatchers.IO) {
+        val favoriteIds = stopDao.getFavoriteStopIdsByService(TransitService.METROBUS.code).toSet()
+        val customNamesById = stopDao.getCustomNamedStopsByService(TransitService.METROBUS.code)
+            .associate { it.stopId to it.customName }
+        val result = metroBusClient.downloadAndParseStops(
+            favoriteIds = favoriteIds,
+            customNamesById = customNamesById,
+            forceDownload = forceDownload
+        )
+        result.fold(
+            onSuccess = { stops ->
+                stopDao.upsertAll(stops)
+                prefsRepo.setLastMetroBusSyncEpoch(System.currentTimeMillis())
+                CatalogSyncStatus(syncedCount = stops.size, fromNetwork = true)
+            },
+            onFailure = { err ->
+                CatalogSyncStatus(
+                    syncedCount = stopDao.countStopsByService(TransitService.METROBUS.code),
+                    fromNetwork = false,
+                    errorMessage = err.localizedMessage ?: "No se pudo sincronizar el catálogo de MetroBus ATMV"
+                )
+            }
+        )
+    }
+
     suspend fun syncCatalogFromOpenData(): CatalogSyncStatus = withContext(Dispatchers.IO) {
-        val favoriteIds = stopDao.getFavoriteStopIds().toSet()
-        val customNamesById = stopDao.getCustomNamedStops().associate { it.stopId to it.customName }
+        val favoriteIds = stopDao.getFavoriteStopIdsByService(TransitService.EMT.code).toSet()
+        val customNamesById = stopDao.getCustomNamedStopsByService(TransitService.EMT.code)
+            .associate { it.stopId to it.customName }
         val now = System.currentTimeMillis()
 
         // Source 1: Open Data València (Opendatasoft Explore API v2.1)
@@ -84,7 +129,7 @@ class EmtTransitRepository(
         }
 
         CatalogSyncStatus(
-            syncedCount = stopDao.countStops(),
+            syncedCount = stopDao.countStopsByService(TransitService.EMT.code),
             fromNetwork = false,
             errorMessage = openDataError
         )
@@ -217,6 +262,7 @@ class EmtTransitRepository(
 
     suspend fun lookupStopById(stopId: Int): EmtStopEntity? = withContext(Dispatchers.IO) {
         stopDao.getStopById(stopId)?.let { return@withContext it }
+        if (stopId >= TransitService.METROBUS_STOP_ID_BASE) return@withContext null
         try {
             val bodyText = openDataApi.getStopByIdRaw(where = "id_parada=$stopId").use { it.string() }
             val results = JSONObject(bodyText).optJSONArray("results") ?: return@withContext null
@@ -238,32 +284,55 @@ class EmtTransitRepository(
     }
 
     suspend fun fetchLiveArrivals(stopId: Int, proximasLlegadasUrl: String = ""): ArrivalFetchResult {
+        val cachedStop = stopDao.getStopById(stopId)
+        if (cachedStop?.isMetroBus() == true) {
+            return metroBusClient.fetchScheduledArrivals(cachedStop)
+        }
         val storedUrl = proximasLlegadasUrl.ifBlank {
-            stopDao.getStopById(stopId)?.validRealtimeUrlOrBlank().orEmpty()
+            cachedStop?.validRealtimeUrlOrBlank().orEmpty()
         }
         return realtimeClient.fetchArrivals(stopId = stopId, proximasLlegadasUrl = storedUrl)
     }
 
+    suspend fun fetchArrivalsForStop(stop: EmtStopEntity): ArrivalFetchResult {
+        return if (stop.isMetroBus()) {
+            metroBusClient.fetchScheduledArrivals(stop)
+        } else {
+            realtimeClient.fetchArrivals(stopId = stop.stopId, proximasLlegadasUrl = stop.validRealtimeUrlOrBlank())
+        }
+    }
+
     suspend fun fetchLineRouteSegments(
         line: String,
-        lineStops: List<EmtStopEntity>
-    ): List<List<RoutePoint>> = routeClient.fetchRouteSegments(
-        rawLine = line,
-        lineStops = lineStops
-    )
+        lineStops: List<EmtStopEntity>,
+        service: TransitService = TransitService.EMT
+    ): List<List<RoutePoint>> = when (service) {
+        TransitService.EMT -> routeClient.fetchRouteSegments(
+            rawLine = line,
+            lineStops = lineStops
+        )
+        TransitService.METROBUS -> metroBusClient.fetchRouteSegments(
+            rawLine = line,
+            lineStops = lineStops
+        )
+    }
 
     suspend fun fetchLiveBusesOnLine(
         line: String,
         segments: List<List<RoutePoint>>,
         lineStops: List<EmtStopEntity>,
-        anchorStop: EmtStopEntity?
-    ): List<LiveBusPosition> = routeClient.fetchLiveBusesOnLine(
-        rawLine = line,
-        segments = segments,
-        lineStops = lineStops,
-        anchorStop = anchorStop,
-        realtimeClient = realtimeClient
-    )
+        anchorStop: EmtStopEntity?,
+        service: TransitService = TransitService.EMT
+    ): List<LiveBusPosition> = when (service) {
+        TransitService.EMT -> routeClient.fetchLiveBusesOnLine(
+            rawLine = line,
+            segments = segments,
+            lineStops = lineStops,
+            anchorStop = anchorStop,
+            realtimeClient = realtimeClient
+        )
+        TransitService.METROBUS -> emptyList()
+    }
 
     companion object {
         fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Int {

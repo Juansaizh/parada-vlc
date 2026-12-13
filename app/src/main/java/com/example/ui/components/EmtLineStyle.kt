@@ -9,13 +9,17 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.Typeface
 
+import com.example.data.local.TransitService
+
 /**
- * Shared visual spec and bitmap renderer for official EMT València bus line badges,
- * used by both Jetpack Compose UI and Android RemoteViews live notifications.
+ * Shared visual spec and bitmap renderer for official EMT València and MetroBus (ATMV)
+ * bus line badges, used by both Jetpack Compose UI and Android RemoteViews live notifications.
  */
 object EmtLineStyle {
     const val EMT_RED_ARGB: Int = 0xFFD40A2E.toInt()
     const val EMT_NIGHT_BLUE_ARGB: Int = 0xFF154687.toInt()
+    const val METROBUS_YELLOW_ARGB: Int = 0xFFF2B705.toInt()
+    const val METROBUS_INK_ARGB: Int = 0xFF1C1604.toInt()
     const val EMT_URGENT_GREEN_ARGB: Int = 0xFF008F5A.toInt()
     const val EMT_URGENT_GREEN_DARK_ARGB: Int = 0xFF34D399.toInt()
 
@@ -51,18 +55,19 @@ object EmtLineStyle {
     }
 
     /**
-     * Renders a crisp, high-legibility circular EMT line badge bitmap specifically tuned
-     * for small Android notification sizes (uses clean non-condensed bold sans-serif numerals
-     * without fake-bold smearing, while preserving the official red circle & night crescent).
+     * Renders a crisp, high-legibility circular bus line badge bitmap specifically tuned
+     * for small Android notification sizes, supporting both EMT València and yellow MetroBus.
      */
     fun renderBadgeBitmap(
         context: Context,
         line: String,
-        sizePx: Int = 144
+        sizePx: Int = 144,
+        service: TransitService = TransitService.EMT
     ): Bitmap {
         val clean = normalizeLineCode(line)
-        val nightOnly = isNightOnlyLine(clean)
-        val nightCrescent = hasNightCrescent(clean)
+        val isMetroBus = service == TransitService.METROBUS
+        val nightOnly = !isMetroBus && isNightOnlyLine(clean)
+        val nightCrescent = !isMetroBus && hasNightCrescent(clean)
 
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -81,6 +86,10 @@ object EmtLineStyle {
         }
 
         when {
+            isMetroBus -> {
+                bgPaint.color = METROBUS_YELLOW_ARGB
+                canvas.drawCircle(cx, cy, radius, bgPaint)
+            }
             nightOnly -> {
                 bgPaint.color = EMT_NIGHT_BLUE_ARGB
                 canvas.drawCircle(cx, cy, radius, bgPaint)
@@ -104,13 +113,14 @@ object EmtLineStyle {
         canvas.restore()
 
         val textSizePx = when {
-            clean.length >= 3 -> sizePx * 0.39f
+            clean.length >= 4 -> sizePx * 0.31f
+            clean.length == 3 -> sizePx * 0.39f
             clean.length == 2 -> sizePx * 0.49f
             else -> sizePx * 0.58f
         }
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            color = Color.WHITE
+            color = if (isMetroBus) METROBUS_INK_ARGB else Color.WHITE
             textSize = textSizePx
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             isFakeBoldText = false
@@ -154,9 +164,7 @@ object EmtLineStyle {
     }
 
     /**
-     * Renders a Google Maps-style vertical transit approach indicator for the next arriving bus:
-     * a vertical route stem with the last 3 stop markers from top (3 stops away) down to bottom
-     * (your stop) and a glowing white-ringed circular bus line badge sliding down in real time.
+     * Renders a Google Maps-style vertical transit approach indicator for the next arriving bus.
      */
     fun renderVerticalApproachBarBitmap(
         line: String,
@@ -164,9 +172,11 @@ object EmtLineStyle {
         isArrivingNow: Boolean,
         isDarkSurface: Boolean,
         widthPx: Int = 176,
-        heightPx: Int = 352
+        heightPx: Int = 352,
+        service: TransitService = TransitService.EMT
     ): Bitmap {
         val clean = normalizeLineCode(line)
+        val isMetroBus = service == TransitService.METROBUS
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -174,9 +184,11 @@ object EmtLineStyle {
         val isFinalStretch = isArrivingNow || minutesRemaining <= 2
         val activeColor = when {
             isFinalStretch -> if (isDarkSurface) 0xFF10B981.toInt() else 0xFF009B63.toInt()
+            isMetroBus -> METROBUS_YELLOW_ARGB
             isNightOnlyLine(clean) -> EMT_NIGHT_BLUE_ARGB
             else -> EMT_RED_ARGB
         }
+        val badgeTextColor = if (isMetroBus && !isFinalStretch) METROBUS_INK_ARGB else Color.WHITE
         val trackColor = if (isDarkSurface) 0xFF4B5362.toInt() else 0xFFCBD2DC.toInt()
         val unreachedDotColor = if (isDarkSurface) 0xFF98A2B3.toInt() else Color.WHITE
 
@@ -220,19 +232,17 @@ object EmtLineStyle {
             paint
         )
 
-        // 3. Four stop milestone dots along the vertical track (3 stops, 2 stops, 1 stop, Your stop)
+        // 3. Four stop milestone dots along the vertical track
         val dotTop = trackTop + stemHalfW
         val dotBottom = trackBottom - stemHalfW
         val dotRadius = stemHalfW * 0.46f
         for (i in 0..3) {
             val dotY = dotTop + (dotBottom - dotTop) * (i / 3f)
-            // Skip dots obscured by the moving bus halo so they never half-peek awkwardly
             if (kotlin.math.abs(dotY - busY) <= haloR - 4f) continue
 
             val isPassed = dotY < busY
             val isDestination = i == 3
             if (isDestination) {
-                // Destination stop marker at bottom when bus has not arrived yet
                 paint.color = activeColor
                 canvas.drawCircle(cx, dotY, stemHalfW * 0.78f, paint)
                 paint.color = Color.WHITE
@@ -243,11 +253,10 @@ object EmtLineStyle {
             }
         }
 
-        // 4. Google Maps-style moving bus badge: translucent outer halo + subtle shadow + white ring + colored circle
+        // 4. Google Maps-style moving bus badge
         paint.color = (activeColor and 0x00FFFFFF) or (if (isDarkSurface) 0x55000000 else 0x44000000)
         canvas.drawCircle(cx, busY, haloR, paint)
 
-        // Subtle elevation rim under white ring for crisp separation on light/dark cards
         paint.color = if (isDarkSurface) 0x55000000 else 0x26000000
         canvas.drawCircle(cx, busY + 2f, ringR + 1.5f, paint)
 
@@ -257,15 +266,16 @@ object EmtLineStyle {
         paint.color = activeColor
         canvas.drawCircle(cx, busY, badgeR, paint)
 
-        // 5. Crisp non-condensed bold bus number inside the circle (no "L")
+        // 5. Crisp bold bus number inside the circle
         val badgeDiameter = badgeR * 2f
         val textSizePx = when {
-            clean.length >= 3 -> badgeDiameter * 0.41f
+            clean.length >= 4 -> badgeDiameter * 0.32f
+            clean.length == 3 -> badgeDiameter * 0.41f
             clean.length == 2 -> badgeDiameter * 0.52f
             else -> badgeDiameter * 0.62f
         }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            color = Color.WHITE
+            color = badgeTextColor
             textSize = textSizePx
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             isFakeBoldText = false

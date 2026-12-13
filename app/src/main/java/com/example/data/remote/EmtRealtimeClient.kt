@@ -24,7 +24,8 @@ data class BusArrival(
     val minutesRemaining: Int,
     val estimatedClockTime: String,
     val isArrivingNow: Boolean = minutesRemaining <= 0,
-    val fetchedAtEpoch: Long = System.currentTimeMillis()
+    val fetchedAtEpoch: Long = System.currentTimeMillis(),
+    val isScheduled: Boolean = false
 ) {
     fun formattedShort(): String {
         val eta = if (isArrivingNow) "Llegando" else "en $minutesRemaining min"

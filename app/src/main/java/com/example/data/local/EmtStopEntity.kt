@@ -13,8 +13,22 @@ data class EmtStopEntity(
     val proximasLlegadasUrl: String,
     val isFavorite: Boolean = false,
     val customName: String = "",
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val service: String = TransitService.EMT.code,
+    val externalStopId: String = "",
+    val stopCode: String = ""
 ) {
+    fun transitService(): TransitService = TransitService.fromCode(service)
+
+    fun isMetroBus(): Boolean = transitService() == TransitService.METROBUS
+
+    fun displayStopCode(): String = when (transitService()) {
+        TransitService.EMT -> stopId.toString()
+        TransitService.METROBUS -> stopCode.trim()
+            .ifBlank { externalStopId.trim() }
+            .ifBlank { (stopId - TransitService.METROBUS_STOP_ID_BASE).coerceAtLeast(1).toString() }
+    }
+
     fun hasCustomName(): Boolean = customName.isNotBlank()
 
     fun displayName(): String = customName.trim().ifEmpty { name }
@@ -41,6 +55,7 @@ data class EmtStopEntity(
     }
 
     fun effectiveWebUrl(): String {
+        if (isMetroBus()) return "https://metgovalencia.com/"
         val valid = validRealtimeUrlOrBlank()
         return if (valid.isNotEmpty() && !valid.contains("MapUtilsPetitions", ignoreCase = true)) {
             valid
