@@ -100,7 +100,7 @@ internal fun routeAccentColor(
     isDark: Boolean,
     service: TransitService = TransitService.EMT
 ): Color = when (service) {
-    TransitService.EMT -> if (isDark) Color(0xFF45D0B8) else Color(0xFFD40A2E)
+    TransitService.EMT -> Color(0xFFD40A2E)
     TransitService.METROBUS -> if (isDark) Color(0xFFF5C418) else Color(0xFFD99B00)
 }
 
@@ -511,11 +511,11 @@ private fun NativeGoogleMapLayer(
             val normalIcon = remember(isDark, density, selectedService) {
                 createNormalStopIcon(isDark, density, selectedService)
             }
-            val favoriteIcon = remember(density) { createFavoriteStopIcon(density) }
+            val favoriteIcon = remember(isDark, density) { createFavoriteStopIcon(isDark, density) }
             val selectedIcon = remember(isDark, density, selectedService) {
                 createSelectedStopIcon(isDark, density, selectedService)
             }
-            val liveBusIcon = remember(density) { createLiveBusPinIcon(density) }
+            val liveBusIcon = remember(isDark, density) { createLiveBusPinIcon(isDark, density) }
             // Active bus route itinerary polylines with subtle directional wave
             if (activeRoute != null && indexedRouteSegments.isNotEmpty()) {
                 val routeColor = routeAccentColor(isDark, activeRoute.service)
@@ -725,17 +725,17 @@ private fun createNormalStopIcon(
     val u = density * scale
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    val obsidian = 0xFF111622.toInt()
     val isMetroBus = service == TransitService.METROBUS
     val badgeAccent = when {
         isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFFF2B705.toInt()
-        isDark -> 0xFF45D0B8.toInt()
         else -> 0xFFD40A2E.toInt()
     }
-    val outerRing = if (isDark) 0xFF0B1021.toInt() else AndroidColor.WHITE
+    val outerRing = if (isDark) obsidian else AndroidColor.WHITE
     val busBody = when {
         isMetroBus -> 0xFF1C1604.toInt()
-        isDark -> 0xFF0B1021.toInt()
+        isDark -> obsidian
         else -> AndroidColor.WHITE
     }
 
@@ -795,30 +795,34 @@ private fun createNormalStopIcon(
     BitmapDescriptorFactory.fromBitmap(bitmap)
 }.getOrNull()
 
-private fun createFavoriteStopIcon(density: Float): BitmapDescriptor? = runCatching {
+private fun createFavoriteStopIcon(
+    isDark: Boolean,
+    density: Float
+): BitmapDescriptor? = runCatching {
     val sizePx = (30f * density).toInt().coerceAtLeast(44)
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
     val cx = sizePx / 2f
     val cy = sizePx / 2f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val contrastInk = if (isDark) 0xFF111622.toInt() else AndroidColor.WHITE
 
     // Soft shadow
     paint.style = Paint.Style.FILL
-    paint.color = AndroidColor.argb(80, 0, 0, 0)
+    paint.color = if (isDark) AndroidColor.argb(145, 0, 0, 0) else AndroidColor.argb(80, 0, 0, 0)
     canvas.drawCircle(cx, cy + 1.2f * density, 12.2f * density, paint)
 
     // Warm amber badge fill
     paint.color = 0xFFE68A00.toInt()
     canvas.drawCircle(cx, cy, 11.4f * density, paint)
 
-    // Crisp white border ring
+    // Border ring
     paint.style = Paint.Style.STROKE
     paint.strokeWidth = 2.0f * density
-    paint.color = AndroidColor.WHITE
+    paint.color = contrastInk
     canvas.drawCircle(cx, cy, 10.4f * density, paint)
 
-    // Crisp white 5-point star
+    // 5-point star
     val starPath = AndroidPath()
     val outerR = 5.8f * density
     val innerR = 2.5f * density
@@ -831,7 +835,7 @@ private fun createFavoriteStopIcon(density: Float): BitmapDescriptor? = runCatch
     }
     starPath.close()
     paint.style = Paint.Style.FILL
-    paint.color = AndroidColor.WHITE
+    paint.color = contrastInk
     canvas.drawPath(starPath, paint)
 
     BitmapDescriptorFactory.fromBitmap(bitmap)
@@ -849,41 +853,43 @@ private fun createSelectedStopIcon(
     val cy = sizePx / 2f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    val obsidian = 0xFF111622.toInt()
     val isMetroBus = service == TransitService.METROBUS
     val accentColor = when {
         isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFFE0A200.toInt()
-        isDark -> 0xFF45D0B8.toInt()
         else -> 0xFFD40A2E.toInt()
     }
+    val coreFill = if (isDark) obsidian else AndroidColor.WHITE
     val iconColor = when {
+        isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFF1C1604.toInt()
-        isDark -> 0xFF0E162B.toInt()
+        isDark -> 0xFFFF2E4D.toInt()
         else -> 0xFFD40A2E.toInt()
     }
 
     // Luminous translucent focus halo around the selected stop
     paint.style = Paint.Style.FILL
-    paint.color = when {
-        isMetroBus -> AndroidColor.argb(74, 242, 183, 5)
-        isDark -> AndroidColor.argb(72, 69, 208, 184)
-        else -> AndroidColor.argb(58, 212, 10, 46)
+    paint.color = if (isMetroBus) {
+        AndroidColor.argb(74, 242, 183, 5)
+    } else {
+        AndroidColor.argb(if (isDark) 82 else 58, 212, 10, 46)
     }
     canvas.drawCircle(cx, cy, 22.0f * density, paint)
 
     // Subtle elevation shadow
-    paint.color = if (isDark) AndroidColor.argb(145, 0, 0, 0) else AndroidColor.argb(80, 0, 0, 0)
+    paint.color = if (isDark) AndroidColor.argb(150, 0, 0, 0) else AndroidColor.argb(80, 0, 0, 0)
     canvas.drawCircle(cx, cy + 1.4f * density, 16.0f * density, paint)
 
     // Vivid accent outer ring
     paint.color = accentColor
     canvas.drawCircle(cx, cy, 15.6f * density, paint)
 
-    // High-contrast crisp white core medallion (inverted vs unselected stops)
-    paint.color = AndroidColor.WHITE
+    // High-contrast core medallion (obsidian in dark mode, crisp white in light mode)
+    paint.color = coreFill
     canvas.drawCircle(cx, cy, 12.2f * density, paint)
 
-    // Crisp bus front icon inside the white medallion
+    // Crisp bus front icon inside the medallion
     val busW = 12.6f * density
     val busH = 13.0f * density
     val busLeft = cx - busW / 2f
@@ -906,7 +912,7 @@ private fun createSelectedStopIcon(
     )
 
     // Windshield cutout
-    paint.color = AndroidColor.WHITE
+    paint.color = coreFill
     canvas.drawRoundRect(
         RectF(
             busLeft + 1.8f * density,
@@ -926,7 +932,10 @@ private fun createSelectedStopIcon(
     BitmapDescriptorFactory.fromBitmap(bitmap)
 }.getOrNull()
 
-private fun createLiveBusPinIcon(density: Float): BitmapDescriptor? = runCatching {
+private fun createLiveBusPinIcon(
+    isDark: Boolean,
+    density: Float
+): BitmapDescriptor? = runCatching {
     val widthPx = (44f * density).toInt().coerceAtLeast(66)
     val heightPx = (52f * density).toInt().coerceAtLeast(78)
     val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -936,16 +945,17 @@ private fun createLiveBusPinIcon(density: Float): BitmapDescriptor? = runCatchin
     val headRadius = 17.0f * density
     val tipY = heightPx - 3.5f * density
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val contrastInk = if (isDark) 0xFF111622.toInt() else AndroidColor.WHITE
 
     // Soft ground shadow under pin tip
     paint.style = Paint.Style.FILL
-    paint.color = AndroidColor.argb(85, 0, 0, 0)
+    paint.color = if (isDark) AndroidColor.argb(145, 0, 0, 0) else AndroidColor.argb(85, 0, 0, 0)
     canvas.drawOval(
         RectF(cx - 8.5f * density, tipY - 2.3f * density, cx + 8.5f * density, tipY + 2.9f * density),
         paint
     )
 
-    // Pin teardrop silhouette (white outer border then EMT crimson fill)
+    // Pin teardrop silhouette (obsidian border in dark mode, white in light mode, then EMT crimson fill)
     fun buildPinPath(inset: Float): AndroidPath {
         val r = headRadius - inset
         val path = AndroidPath()
@@ -960,21 +970,21 @@ private fun createLiveBusPinIcon(density: Float): BitmapDescriptor? = runCatchin
         return path
     }
 
-    paint.color = AndroidColor.WHITE
+    paint.color = contrastInk
     canvas.drawPath(buildPinPath(0f), paint)
 
     val crimson = 0xFFD40A2E.toInt()
     paint.color = crimson
     canvas.drawPath(buildPinPath(2.4f * density), paint)
 
-    // Minimal crisp white bus front icon inside the head
+    // Minimal bus front icon inside the head
     val busW = 13.8f * density
     val busH = 14.6f * density
     val busLeft = cx - busW / 2f
     val busTop = headCy - busH / 2f - 0.6f * density
     val busRect = RectF(busLeft, busTop, busLeft + busW, busTop + busH)
 
-    paint.color = AndroidColor.WHITE
+    paint.color = contrastInk
     canvas.drawRoundRect(busRect, 3.0f * density, 3.0f * density, paint)
 
     // Little wheels under the bus
@@ -1055,9 +1065,10 @@ private fun InteractiveValenciaFallbackMap(
     val streetMajor = if (isDark) Color(0xFF343B44) else Color(0xFFFFFFFF)
     val turiaGreen = if (isDark) Color(0xFF1F3C2C) else Color(0xFFC5E5C8)
     val seaBlue = if (isDark) Color(0xFF162B3C) else Color(0xFFCDE4F5)
+    val obsidianSurface = Color(0xFF111622)
     val pinNormal = when {
         isMetroBus -> Color(0xFFF2B705)
-        isDark -> Color(0xFF1E232B)
+        isDark -> obsidianSurface
         else -> Color.White
     }
     val pinStroke = routeAccentColor(isDark, selectedService)
@@ -1252,7 +1263,11 @@ private fun InteractiveValenciaFallbackMap(
                     center = pt
                 )
                 drawCircle(
-                    color = if (stop.isFavorite) Color.White else pinStroke.copy(alpha = 0.72f),
+                    color = if (stop.isFavorite) {
+                        if (isDark) obsidianSurface else Color.White
+                    } else {
+                        pinStroke.copy(alpha = 0.78f)
+                    },
                     radius = radius,
                     center = pt,
                     style = Stroke(width = 2.5f)
@@ -1262,15 +1277,16 @@ private fun InteractiveValenciaFallbackMap(
             // Selected bus stop pin on top
             if (selectedStop != null) {
                 val sPt = latLonToOffset(selectedStop.latitude, selectedStop.longitude, size.width, size.height)
-                drawCircle(color = pinSelected.copy(alpha = 0.22f), radius = 34f, center = sPt)
-                drawCircle(color = Color.White, radius = 17f, center = sPt)
-                drawCircle(color = pinSelected, radius = 13f, center = sPt)
+                drawCircle(color = pinSelected.copy(alpha = 0.24f), radius = 34f, center = sPt)
+                drawCircle(color = pinSelected, radius = 17f, center = sPt)
+                drawCircle(color = if (isDark) obsidianSurface else Color.White, radius = 12.5f, center = sPt)
+                drawCircle(color = pinSelected, radius = 6.5f, center = sPt)
             }
 
             // Active live buses on fallback map
             if (activeRoute != null && activeRoute.buses.isNotEmpty()) {
                 val busAccent = routeAccentColor(isDark, activeRoute.service)
-                val busInner = if (isDark) Color(0xFF0B1021) else Color.White
+                val busInner = if (isDark) obsidianSurface else Color.White
                 activeRoute.buses.forEach { bus ->
                     val bPt = latLonToOffset(bus.lat, bus.lon, size.width, size.height)
                     drawCircle(color = busInner, radius = 15f, center = bPt)
