@@ -49,6 +49,8 @@ sealed interface StopArrivalsUiState {
 
 data class ActiveRouteUiState(
     val line: String,
+    val originStopId: Int? = null,
+    val originStopName: String? = null,
     val segments: List<List<RoutePoint>> = emptyList(),
     val buses: List<LiveBusPosition> = emptyList(),
     val isLoadingRoute: Boolean = true,
@@ -208,14 +210,46 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
         _mapState.update { it.copy(hasAutoCenteredOnUser = true) }
     }
 
+    private fun matchingLineKeys(line: String): Set<String> = when (line.trim().uppercase(Locale.getDefault())) {
+        "C2" -> setOf("C2", "79", "80")
+        "C3" -> setOf("C3", "89", "90")
+        "79" -> setOf("79", "C2")
+        "80" -> setOf("80", "C2")
+        "89" -> setOf("89", "C3")
+        "90" -> setOf("90", "C3")
+        else -> setOf(line.trim().uppercase(Locale.getDefault()))
+    }
+
     fun selectStop(stop: EmtStopEntity) {
-        _mapState.update {
-            it.copy(
+        val currentRoute = _mapState.value.activeRoute
+        val servesActiveRoute = currentRoute != null &&
+            stop.parsedLines().any { it.trim().uppercase(Locale.getDefault()) in matchingLineKeys(currentRoute.line) }
+        if (currentRoute != null && !servesActiveRoute) {
+            activeRouteJob?.cancel()
+            activeRouteJob = null
+        }
+        _mapState.update { state ->
+            val updatedRoute = when {
+                currentRoute == null -> null
+                servesActiveRoute -> currentRoute.copy(
+                    originStopId = stop.stopId,
+                    originStopName = stop.displayName()
+                )
+                else -> null
+            }
+            state.copy(
                 selectedStop = stop,
-                arrivalsState = StopArrivalsUiState.Loading
+                arrivalsState = StopArrivalsUiState.Loading,
+                activeRoute = updatedRoute
             )
         }
         refreshSelectedStopArrivals(stop)
+    }
+
+    fun reopenActiveRouteStop() {
+        val stopId = _mapState.value.activeRoute?.originStopId ?: return
+        val stop = allStops.value.firstOrNull { it.stopId == stopId } ?: return
+        selectStop(stop)
     }
 
     fun openStopById(stopId: Int) {
@@ -251,12 +285,15 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        val originStop = _mapState.value.selectedStop
         activeRouteJob?.cancel()
         _mapState.update {
             it.copy(
                 isListMode = false,
                 activeRoute = ActiveRouteUiState(
                     line = line,
+                    originStopId = originStop?.stopId,
+                    originStopName = originStop?.displayName(),
                     isLoadingRoute = true,
                     isLoadingBuses = true
                 )
@@ -264,15 +301,7 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         activeRouteJob = viewModelScope.launch {
-            val matchingKeys = when (line) {
-                "C2" -> setOf("C2", "79", "80")
-                "C3" -> setOf("C3", "89", "90")
-                "79" -> setOf("79", "C2")
-                "80" -> setOf("80", "C2")
-                "89" -> setOf("89", "C3")
-                "90" -> setOf("90", "C3")
-                else -> setOf(line)
-            }
+            val matchingKeys = matchingLineKeys(line)
             val lineStops = allStops.value.filter { stop ->
                 stop.parsedLines().any { it.uppercase(Locale.getDefault()) in matchingKeys }
             }
@@ -293,6 +322,9 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
 
             while (isActive) {
                 val anchor = _mapState.value.selectedStop
+                    ?: _mapState.value.activeRoute?.originStopId?.let { id ->
+                        allStops.value.firstOrNull { it.stopId == id }
+                    }
                 val buses = transitRepo.fetchLiveBusesOnLine(
                     line = line,
                     segments = segments,
@@ -370,10 +402,15 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
             transitRepo.updateCustomName(stop.stopId, cleaned)
             alertRepo.updateStopNameForStop(stop.stopId, updatedStop.displayName())
             _mapState.update { state ->
-                if (state.selectedStop?.stopId == stop.stopId) {
-                    state.copy(selectedStop = updatedStop)
+                val updatedRoute = if (state.activeRoute?.originStopId == stop.stopId) {
+                    state.activeRoute.copy(originStopName = updatedStop.displayName())
                 } else {
-                    state
+                    state.activeRoute
+                }
+                if (state.selectedStop?.stopId == stop.stopId) {
+                    state.copy(selectedStop = updatedStop, activeRoute = updatedRoute)
+                } else {
+                    state.copy(activeRoute = updatedRoute)
                 }
             }
             emitSnackbar(

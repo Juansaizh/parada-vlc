@@ -159,6 +159,7 @@ fun MapStopsScreen(
     onCreateAlertForStop: (EmtStopEntity, String?) -> Unit,
     onToggleLineRoute: (String) -> Unit,
     onClearActiveRoute: () -> Unit,
+    onReopenRouteStop: () -> Unit,
     isActiveTab: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -463,14 +464,6 @@ fun MapStopsScreen(
                 .widthIn(max = 680.dp)
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .pointerInput(isStopSheetOpen) {
-                    if (isStopSheetOpen) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            requestSmoothDismissSheet()
-                        }
-                    }
-                }
         ) {
             Surface(
                 shape = CircleShape,
@@ -478,7 +471,16 @@ fun MapStopsScreen(
                 border = subtleDarkBorder,
                 shadowElevation = 4.dp,
                 tonalElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(isStopSheetOpen) {
+                        if (isStopSheetOpen) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                requestSmoothDismissSheet()
+                            }
+                        }
+                    }
             ) {
                 Row(
                     modifier = Modifier
@@ -552,6 +554,7 @@ fun MapStopsScreen(
                     ActiveRoutePill(
                         activeRoute = activeRoute,
                         floatingSurfaceColor = floatingSurfaceColor,
+                        onReopenRouteStop = onReopenRouteStop,
                         onClearActiveRoute = onClearActiveRoute,
                         modifier = Modifier.padding(top = 8.dp)
                     )
@@ -731,19 +734,21 @@ fun MapStopsScreen(
             }
         }
 
-        // Active route pill moves to bottom-center when stop card is closed; tapping anywhere dismisses route
+        // Active route pill moves to bottom-center when stop card is closed;
+        // tapping the pill body reopens the stop, and tapping X closes the route.
         AnimatedVisibility(
             visible = hasBottomRoutePill,
             enter = fadeIn(animationSpec = tween(180)) + slideInVertically(initialOffsetY = { it / 2 }),
             exit = fadeOut(animationSpec = tween(140)) + slideOutVertically(targetOffsetY = { it / 2 }),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .padding(horizontal = 16.dp, vertical = 18.dp)
         ) {
             if (bottomActiveRoute != null) {
                 ActiveRoutePill(
                     activeRoute = bottomActiveRoute,
                     floatingSurfaceColor = floatingSurfaceColor,
+                    onReopenRouteStop = onReopenRouteStop,
                     onClearActiveRoute = onClearActiveRoute
                 )
             }
@@ -789,75 +794,105 @@ fun MapStopsScreen(
 private fun ActiveRoutePill(
     activeRoute: com.example.ui.ActiveRouteUiState,
     floatingSurfaceColor: Color,
+    onReopenRouteStop: () -> Unit,
     onClearActiveRoute: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
     val routeAccent = routeAccentColor(isDark)
+    val canReopenStop = activeRoute.originStopId != null
     Surface(
-        onClick = onClearActiveRoute,
         shape = CircleShape,
         color = floatingSurfaceColor,
         border = BorderStroke(1.2.dp, routeAccent.copy(alpha = if (isDark) 0.72f else 0.55f)),
         shadowElevation = 5.dp,
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .widthIn(max = 360.dp)
+            .heightIn(min = 48.dp)
             .testTag("active_route_pill")
     ) {
         Row(
-            modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            EmtLineBadge(line = activeRoute.line, size = 24.dp)
-            Text(
-                text = "Ruta ${activeRoute.line}",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (activeRoute.isLoadingRoute || activeRoute.isLoadingBuses) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(13.dp),
-                    strokeWidth = 2.dp,
-                    color = routeAccent
-                )
+            Row(
+                modifier = Modifier
+                    .then(
+                        if (canReopenStop) {
+                            Modifier
+                                .clickable(onClick = onReopenRouteStop)
+                                .testTag("reopen_route_stop_area")
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(start = 2.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EmtLineBadge(line = activeRoute.line, size = 24.dp)
                 Text(
-                    text = if (activeRoute.isLoadingRoute) "Trazando..." else "Buscando buses...",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Ruta ${activeRoute.line}",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-            } else {
-                val busCount = activeRoute.buses.size
-                val busLabel = when (busCount) {
-                    0 -> "Sin buses ahora"
-                    1 -> "1 bus activo"
-                    else -> "$busCount buses activos"
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DirectionsBus,
-                        contentDescription = null,
-                        tint = routeAccent,
-                        modifier = Modifier.size(15.dp)
+                if (activeRoute.isLoadingRoute || activeRoute.isLoadingBuses) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 2.dp,
+                        color = routeAccent
                     )
                     Text(
-                        text = busLabel,
+                        text = if (activeRoute.isLoadingRoute) "Trazando..." else "Buscando...",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    val busCount = activeRoute.buses.size
+                    val busLabel = when (busCount) {
+                        0 -> "Sin buses"
+                        1 -> "1 bus activo"
+                        else -> "$busCount buses activos"
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DirectionsBus,
+                            contentDescription = null,
+                            tint = routeAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = busLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Surface(
+                onClick = onClearActiveRoute,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.72f else 0.85f),
+                modifier = Modifier
+                    .size(36.dp)
+                    .testTag("clear_active_route_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Cerrar ruta",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = "Ocultar ruta",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(16.dp)
-                    .testTag("clear_active_route_button")
-            )
         }
     }
 }

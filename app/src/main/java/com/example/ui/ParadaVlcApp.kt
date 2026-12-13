@@ -451,6 +451,7 @@ fun ParadaVlcApp(
                             onDismissSelectedStop = viewModel::dismissSelectedStop,
                             onToggleLineRoute = viewModel::toggleLineRoute,
                             onClearActiveRoute = viewModel::clearActiveRoute,
+                            onReopenRouteStop = viewModel::reopenActiveRouteStop,
                             onToggleFavorite = viewModel::toggleFavorite,
                             onUpdateStopCustomName = viewModel::updateStopCustomName,
                             onRefreshArrivals = { viewModel.refreshSelectedStopArrivals() },

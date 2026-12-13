@@ -488,8 +488,8 @@ private fun NativeGoogleMapLayer(
         ) {
             val normalIcon = remember(isDark, density) { createNormalStopIcon(isDark, density) }
             val favoriteIcon = remember(density) { createFavoriteStopIcon(density) }
-            val selectedIcon = remember(density) { createSelectedStopIcon(density) }
-            val liveBusIcon = selectedIcon
+            val selectedIcon = remember(isDark, density) { createSelectedStopIcon(isDark, density) }
+            val liveBusIcon = remember(density) { createLiveBusPinIcon(density) }
             // Active bus route itinerary polylines: solid stop-matching crimson (day) / turquoise (night)
             // with a subtle color-to-white directional wave gliding smoothly in the direction of travel
             if (activeRoute != null && indexedRouteSegments.isNotEmpty()) {
@@ -580,13 +580,12 @@ private fun NativeGoogleMapLayer(
                         stop.isFavorite -> favoriteIcon
                         else -> normalIcon
                     }
-                    val markerAnchor = if (isSelected) Offset(0.5f, 0.92f) else Offset(0.5f, 0.5f)
                     Marker(
                         state = markerState,
                         title = "#${stop.stopId} · ${stop.displayName()}",
                         snippet = "Líneas: ${stop.parsedLines().take(6).joinToString(", ")}",
                         icon = markerIcon,
-                        anchor = markerAnchor,
+                        anchor = Offset(0.5f, 0.5f),
                         zIndex = when {
                             isSelected -> 3f
                             stop.isFavorite -> 2f
@@ -799,7 +798,78 @@ private fun createFavoriteStopIcon(density: Float): BitmapDescriptor? = runCatch
     BitmapDescriptorFactory.fromBitmap(bitmap)
 }.getOrNull()
 
-private fun createSelectedStopIcon(density: Float): BitmapDescriptor? = runCatching {
+private fun createSelectedStopIcon(isDark: Boolean, density: Float): BitmapDescriptor? = runCatching {
+    val sizePx = (48f * density).toInt().coerceAtLeast(72)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    val accentColor = if (isDark) 0xFF45D0B8.toInt() else 0xFFD40A2E.toInt()
+    val iconColor = if (isDark) 0xFF0E162B.toInt() else 0xFFD40A2E.toInt()
+
+    // Luminous translucent focus halo around the selected stop
+    paint.style = Paint.Style.FILL
+    paint.color = if (isDark) AndroidColor.argb(72, 69, 208, 184) else AndroidColor.argb(58, 212, 10, 46)
+    canvas.drawCircle(cx, cy, 22.0f * density, paint)
+
+    // Subtle elevation shadow
+    paint.color = if (isDark) AndroidColor.argb(145, 0, 0, 0) else AndroidColor.argb(80, 0, 0, 0)
+    canvas.drawCircle(cx, cy + 1.4f * density, 16.0f * density, paint)
+
+    // Vivid accent outer ring
+    paint.color = accentColor
+    canvas.drawCircle(cx, cy, 15.6f * density, paint)
+
+    // High-contrast crisp white core medallion (inverted vs unselected stops)
+    paint.color = AndroidColor.WHITE
+    canvas.drawCircle(cx, cy, 12.2f * density, paint)
+
+    // Crisp bus front icon inside the white medallion
+    val busW = 12.6f * density
+    val busH = 13.0f * density
+    val busLeft = cx - busW / 2f
+    val busTop = cy - busH / 2f - 0.5f * density
+    val busRect = RectF(busLeft, busTop, busLeft + busW, busTop + busH)
+
+    paint.color = iconColor
+    canvas.drawRoundRect(busRect, 2.7f * density, 2.7f * density, paint)
+
+    // Tiny wheels under bus body
+    val wheelW = 2.3f * density
+    val wheelH = 1.9f * density
+    canvas.drawRoundRect(
+        RectF(busLeft + 1.4f * density, busRect.bottom - 0.5f * density, busLeft + 1.4f * density + wheelW, busRect.bottom + wheelH),
+        0.9f * density, 0.9f * density, paint
+    )
+    canvas.drawRoundRect(
+        RectF(busRect.right - 1.4f * density - wheelW, busRect.bottom - 0.5f * density, busRect.right - 1.4f * density, busRect.bottom + wheelH),
+        0.9f * density, 0.9f * density, paint
+    )
+
+    // Windshield cutout
+    paint.color = AndroidColor.WHITE
+    canvas.drawRoundRect(
+        RectF(
+            busLeft + 1.8f * density,
+            busTop + 2.1f * density,
+            busRect.right - 1.8f * density,
+            busTop + 7.2f * density
+        ),
+        1.2f * density, 1.2f * density, paint
+    )
+
+    // Two headlights
+    val lightR = 1.15f * density
+    val lightY = busRect.bottom - 2.3f * density
+    canvas.drawCircle(busLeft + 3.0f * density, lightY, lightR, paint)
+    canvas.drawCircle(busRect.right - 3.0f * density, lightY, lightR, paint)
+
+    BitmapDescriptorFactory.fromBitmap(bitmap)
+}.getOrNull()
+
+private fun createLiveBusPinIcon(density: Float): BitmapDescriptor? = runCatching {
     val widthPx = (44f * density).toInt().coerceAtLeast(66)
     val heightPx = (52f * density).toInt().coerceAtLeast(78)
     val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
