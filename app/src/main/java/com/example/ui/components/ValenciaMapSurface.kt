@@ -489,7 +489,7 @@ private fun NativeGoogleMapLayer(
             val normalIcon = remember(isDark, density) { createNormalStopIcon(isDark, density) }
             val favoriteIcon = remember(density) { createFavoriteStopIcon(density) }
             val selectedIcon = remember(density) { createSelectedStopIcon(density) }
-            val liveBusIcon = remember(isDark, density) { createLiveBusIcon(isDark, density) }
+            val liveBusIcon = selectedIcon
             // Active bus route itinerary polylines: solid stop-matching crimson (day) / turquoise (night)
             // with a subtle color-to-white directional wave gliding smoothly in the direction of travel
             if (activeRoute != null && indexedRouteSegments.isNotEmpty()) {
@@ -615,7 +615,7 @@ private fun NativeGoogleMapLayer(
                             title = "Bus ${bus.line} · ${bus.destination}",
                             snippet = bus.subtitle,
                             icon = liveBusIcon,
-                            anchor = Offset(0.5f, 0.5f),
+                            anchor = Offset(0.5f, 0.92f),
                             zIndex = 4.2f,
                             onClick = { false }
                         )
@@ -688,33 +688,71 @@ private fun NativeGoogleMapLayer(
 }
 
 private fun createNormalStopIcon(isDark: Boolean, density: Float): BitmapDescriptor? = runCatching {
-    val sizePx = (28f * density).toInt().coerceAtLeast(42)
+    val sizePx = (30f * density).toInt().coerceAtLeast(46)
+    val scale = sizePx / (34f * density)
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
     val cx = sizePx / 2f
     val cy = sizePx / 2f
+    val u = density * scale
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    // Soft shadow for clear separation on both light and dark maps
+    val badgeAccent = if (isDark) 0xFF45D0B8.toInt() else 0xFFD40A2E.toInt()
+    val outerRing = if (isDark) 0xFF0B1021.toInt() else AndroidColor.WHITE
+    val busBody = if (isDark) 0xFF0B1021.toInt() else AndroidColor.WHITE
+
+    // Soft drop shadow
     paint.style = Paint.Style.FILL
-    paint.color = if (isDark) AndroidColor.argb(135, 0, 0, 0) else AndroidColor.argb(65, 0, 0, 0)
-    canvas.drawCircle(cx, cy + 1.2f * density, 11.4f * density, paint)
+    paint.color = if (isDark) AndroidColor.argb(150, 0, 0, 0) else AndroidColor.argb(90, 0, 0, 0)
+    canvas.drawCircle(cx, cy + 1.4f * u, 14.4f * u, paint)
 
-    // Circle body: dark graphite in dark mode (no white fill), crisp white in light mode
-    paint.color = if (isDark) 0xFF1E232B.toInt() else AndroidColor.WHITE
-    canvas.drawCircle(cx, cy, 10.6f * density, paint)
+    // Crisp outer ring
+    paint.color = outerRing
+    canvas.drawCircle(cx, cy, 13.8f * u, paint)
 
-    // Accent ring: soft mint-turquoise in dark mode, official EMT crimson in light mode
-    val accentColor = if (isDark) 0xFF45D0B8.toInt() else 0xFFD40A2E.toInt()
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = 2.2f * density
-    paint.color = accentColor
-    canvas.drawCircle(cx, cy, 9.5f * density, paint)
+    // Accent fill matching route line
+    paint.color = badgeAccent
+    canvas.drawCircle(cx, cy, 11.7f * u, paint)
 
-    // Accent center dot
-    paint.style = Paint.Style.FILL
-    paint.color = accentColor
-    canvas.drawCircle(cx, cy, 3.9f * density, paint)
+    // Front-view bus icon inside the badge
+    val busW = 12.6f * u
+    val busH = 13.0f * u
+    val busLeft = cx - busW / 2f
+    val busTop = cy - busH / 2f - 0.5f * u
+    val busRect = RectF(busLeft, busTop, busLeft + busW, busTop + busH)
+
+    paint.color = busBody
+    canvas.drawRoundRect(busRect, 2.7f * u, 2.7f * u, paint)
+
+    // Tiny wheels under bus body
+    val wheelW = 2.3f * u
+    val wheelH = 1.9f * u
+    canvas.drawRoundRect(
+        RectF(busLeft + 1.4f * u, busRect.bottom - 0.5f * u, busLeft + 1.4f * u + wheelW, busRect.bottom + wheelH),
+        0.9f * u, 0.9f * u, paint
+    )
+    canvas.drawRoundRect(
+        RectF(busRect.right - 1.4f * u - wheelW, busRect.bottom - 0.5f * u, busRect.right - 1.4f * u, busRect.bottom + wheelH),
+        0.9f * u, 0.9f * u, paint
+    )
+
+    // Windshield cutout
+    paint.color = badgeAccent
+    canvas.drawRoundRect(
+        RectF(
+            busLeft + 1.8f * u,
+            busTop + 2.1f * u,
+            busRect.right - 1.8f * u,
+            busTop + 7.2f * u
+        ),
+        1.2f * u, 1.2f * u, paint
+    )
+
+    // Two headlights
+    val lightR = 1.15f * u
+    val lightY = busRect.bottom - 2.3f * u
+    canvas.drawCircle(busLeft + 3.0f * u, lightY, lightR, paint)
+    canvas.drawCircle(busRect.right - 3.0f * u, lightY, lightR, paint)
 
     BitmapDescriptorFactory.fromBitmap(bitmap)
 }.getOrNull()
@@ -841,74 +879,6 @@ private fun createSelectedStopIcon(density: Float): BitmapDescriptor? = runCatch
     val lightY = busRect.bottom - 2.6f * density
     canvas.drawCircle(busLeft + 3.3f * density, lightY, lightR, paint)
     canvas.drawCircle(busRect.right - 3.3f * density, lightY, lightR, paint)
-
-    BitmapDescriptorFactory.fromBitmap(bitmap)
-}.getOrNull()
-
-private fun createLiveBusIcon(isDark: Boolean, density: Float): BitmapDescriptor? = runCatching {
-    val sizePx = (34f * density).toInt().coerceAtLeast(52)
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(bitmap)
-    val cx = sizePx / 2f
-    val cy = sizePx / 2f
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    val badgeAccent = if (isDark) 0xFF45D0B8.toInt() else 0xFFD40A2E.toInt()
-    val outerRing = if (isDark) 0xFF0B1021.toInt() else AndroidColor.WHITE
-    val busBody = if (isDark) 0xFF0B1021.toInt() else AndroidColor.WHITE
-
-    // Soft drop shadow
-    paint.style = Paint.Style.FILL
-    paint.color = if (isDark) AndroidColor.argb(150, 0, 0, 0) else AndroidColor.argb(90, 0, 0, 0)
-    canvas.drawCircle(cx, cy + 1.4f * density, 14.4f * density, paint)
-
-    // Crisp outer ring
-    paint.color = outerRing
-    canvas.drawCircle(cx, cy, 13.8f * density, paint)
-
-    // Accent fill matching route line
-    paint.color = badgeAccent
-    canvas.drawCircle(cx, cy, 11.7f * density, paint)
-
-    // Front-view bus icon inside the badge
-    val busW = 12.6f * density
-    val busH = 13.0f * density
-    val busLeft = cx - busW / 2f
-    val busTop = cy - busH / 2f - 0.5f * density
-    val busRect = RectF(busLeft, busTop, busLeft + busW, busTop + busH)
-
-    paint.color = busBody
-    canvas.drawRoundRect(busRect, 2.7f * density, 2.7f * density, paint)
-
-    // Tiny wheels under bus body
-    val wheelW = 2.3f * density
-    val wheelH = 1.9f * density
-    canvas.drawRoundRect(
-        RectF(busLeft + 1.4f * density, busRect.bottom - 0.5f * density, busLeft + 1.4f * density + wheelW, busRect.bottom + wheelH),
-        0.9f * density, 0.9f * density, paint
-    )
-    canvas.drawRoundRect(
-        RectF(busRect.right - 1.4f * density - wheelW, busRect.bottom - 0.5f * density, busRect.right - 1.4f * density, busRect.bottom + wheelH),
-        0.9f * density, 0.9f * density, paint
-    )
-
-    // Windshield cutout
-    paint.color = badgeAccent
-    canvas.drawRoundRect(
-        RectF(
-            busLeft + 1.8f * density,
-            busTop + 2.1f * density,
-            busRect.right - 1.8f * density,
-            busTop + 7.2f * density
-        ),
-        1.2f * density, 1.2f * density, paint
-    )
-
-    // Two headlights
-    val lightR = 1.15f * density
-    val lightY = busRect.bottom - 2.3f * density
-    canvas.drawCircle(busLeft + 3.0f * density, lightY, lightR, paint)
-    canvas.drawCircle(busRect.right - 3.0f * density, lightY, lightR, paint)
 
     BitmapDescriptorFactory.fromBitmap(bitmap)
 }.getOrNull()
