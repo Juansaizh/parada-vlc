@@ -22,6 +22,21 @@ object EmtLineStyle {
     const val METROBUS_INK_ARGB: Int = 0xFF1C1604.toInt()
     const val EMT_URGENT_GREEN_ARGB: Int = 0xFF008F5A.toInt()
     const val EMT_URGENT_GREEN_DARK_ARGB: Int = 0xFF34D399.toInt()
+    const val METROVALENCIA_HUB_ARGB: Int = 0xFF068E63.toInt()
+
+    // Official Metrovalencia (FGV) line colors (L1–L10)
+    private val METROVALENCIA_LINE_COLORS: Map<String, Pair<Int, Int>> = mapOf(
+        "1" to (0xFFE1A92A.toInt() to 0xFF1C1604.toInt()),   // Yellow
+        "2" to (0xFFB3257D.toInt() to Color.WHITE),          // Pink / Magenta
+        "3" to (0xFFC41833.toInt() to Color.WHITE),          // Red
+        "4" to (0xFF1E4B90.toInt() to Color.WHITE),          // Blue (Tram)
+        "5" to (0xFF068E63.toInt() to Color.WHITE),          // Green
+        "6" to (0xFF7657AA.toInt() to Color.WHITE),          // Purple (Tram)
+        "7" to (0xFFDA7A18.toInt() to Color.WHITE),          // Orange
+        "8" to (0xFF52BACC.toInt() to 0xFF07242A.toInt()),   // Cyan (Tram)
+        "9" to (0xFFA16E42.toInt() to Color.WHITE),          // Brown
+        "10" to (0xFFB3CB6D.toInt() to 0xFF1B2407.toInt())   // Light Green (Tram)
+    )
 
     // Official EMT València daytime lines that also run the night network ("red nocturna"),
     // marked by the navy blue crescent moon on the lower-right edge of the crimson circle.
@@ -46,6 +61,16 @@ object EmtLineStyle {
         }
     }
 
+    fun metroValenciaLineColorArgb(line: String): Int {
+        val clean = normalizeLineCode(line)
+        return METROVALENCIA_LINE_COLORS[clean]?.first ?: METROVALENCIA_HUB_ARGB
+    }
+
+    fun metroValenciaLineTextColorArgb(line: String): Int {
+        val clean = normalizeLineCode(line)
+        return METROVALENCIA_LINE_COLORS[clean]?.second ?: Color.WHITE
+    }
+
     fun isNightOnlyLine(line: String): Boolean =
         normalizeLineCode(line).startsWith("N")
 
@@ -55,8 +80,8 @@ object EmtLineStyle {
     }
 
     /**
-     * Renders a crisp, high-legibility circular bus line badge bitmap specifically tuned
-     * for small Android notification sizes, supporting both EMT València and yellow MetroBus.
+     * Renders a crisp, high-legibility circular line badge bitmap specifically tuned
+     * for small Android notification sizes, supporting EMT València, MetroBus, and Metrovalencia.
      */
     fun renderBadgeBitmap(
         context: Context,
@@ -66,8 +91,9 @@ object EmtLineStyle {
     ): Bitmap {
         val clean = normalizeLineCode(line)
         val isMetroBus = service == TransitService.METROBUS
-        val nightOnly = !isMetroBus && isNightOnlyLine(clean)
-        val nightCrescent = !isMetroBus && hasNightCrescent(clean)
+        val isMetroValencia = service == TransitService.METROVALENCIA
+        val nightOnly = service == TransitService.EMT && isNightOnlyLine(clean)
+        val nightCrescent = service == TransitService.EMT && hasNightCrescent(clean)
 
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -86,6 +112,10 @@ object EmtLineStyle {
         }
 
         when {
+            isMetroValencia -> {
+                bgPaint.color = metroValenciaLineColorArgb(clean)
+                canvas.drawCircle(cx, cy, radius, bgPaint)
+            }
             isMetroBus -> {
                 bgPaint.color = METROBUS_YELLOW_ARGB
                 canvas.drawCircle(cx, cy, radius, bgPaint)
@@ -120,7 +150,11 @@ object EmtLineStyle {
         }
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            color = if (isMetroBus) METROBUS_INK_ARGB else Color.WHITE
+            color = when {
+                isMetroValencia -> metroValenciaLineTextColorArgb(clean)
+                isMetroBus -> METROBUS_INK_ARGB
+                else -> Color.WHITE
+            }
             textSize = textSizePx
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             isFakeBoldText = false
@@ -139,7 +173,7 @@ object EmtLineStyle {
 
     /**
      * Computes progress (0f..1f) across the last 3 approach tranches (~6 min -> 0 min)
-     * for the next arriving bus.
+     * for the next arriving vehicle.
      */
     fun computeLastThreeStopsProgress(minutesRemaining: Int, isArrivingNow: Boolean): Float {
         if (isArrivingNow || minutesRemaining <= 0) return 1f
@@ -164,7 +198,7 @@ object EmtLineStyle {
     }
 
     /**
-     * Renders a Google Maps-style vertical transit approach indicator for the next arriving bus.
+     * Renders a Google Maps-style vertical transit approach indicator for the next arriving vehicle.
      */
     fun renderVerticalApproachBarBitmap(
         line: String,
@@ -177,6 +211,7 @@ object EmtLineStyle {
     ): Bitmap {
         val clean = normalizeLineCode(line)
         val isMetroBus = service == TransitService.METROBUS
+        val isMetroValencia = service == TransitService.METROVALENCIA
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -184,11 +219,17 @@ object EmtLineStyle {
         val isFinalStretch = isArrivingNow || minutesRemaining <= 2
         val activeColor = when {
             isFinalStretch -> if (isDarkSurface) 0xFF10B981.toInt() else 0xFF009B63.toInt()
+            isMetroValencia -> metroValenciaLineColorArgb(clean)
             isMetroBus -> METROBUS_YELLOW_ARGB
             isNightOnlyLine(clean) -> EMT_NIGHT_BLUE_ARGB
             else -> EMT_RED_ARGB
         }
-        val badgeTextColor = if (isMetroBus && !isFinalStretch) METROBUS_INK_ARGB else Color.WHITE
+        val badgeTextColor = when {
+            isFinalStretch -> Color.WHITE
+            isMetroValencia -> metroValenciaLineTextColorArgb(clean)
+            isMetroBus -> METROBUS_INK_ARGB
+            else -> Color.WHITE
+        }
         val trackColor = if (isDarkSurface) 0xFF4B5362.toInt() else 0xFFCBD2DC.toInt()
         val unreachedDotColor = if (isDarkSurface) 0xFF98A2B3.toInt() else Color.WHITE
 

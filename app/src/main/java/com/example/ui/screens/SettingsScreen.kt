@@ -72,6 +72,7 @@ fun SettingsScreen(
     preferences: UserPreferences,
     emtStopCount: Int,
     metroBusStopCount: Int,
+    metroValenciaStopCount: Int,
     isSyncingCatalog: Boolean,
     canScheduleExactAlarms: Boolean,
     onToggleDynamicColor: (Boolean) -> Unit,
@@ -328,16 +329,25 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-                        val latestSync = maxOf(preferences.lastCatalogSyncEpoch, preferences.lastMetroBusSyncEpoch)
+                        val latestSync = maxOf(
+                            preferences.lastCatalogSyncEpoch,
+                            preferences.lastMetroBusSyncEpoch,
+                            preferences.lastMetroValenciaSyncEpoch
+                        )
                         val lastSyncText = if (latestSync > 0L) {
                             "Última sincronización: ${fmt.format(Date(latestSync))}"
                         } else {
-                            "Pendiente de sincronización con Open Data València y ATMV"
+                            "Pendiente de sincronización con Open Data València, ATMV y FGV"
                         }
-                        val stopsSummary = if (metroBusStopCount > 0) {
-                            "$emtStopCount EMT · $metroBusStopCount MetroBus en caché"
-                        } else {
-                            "$emtStopCount paradas EMT · MetroBus (ATMV) listo para descargar"
+                        val stopsSummary = buildString {
+                            append("$emtStopCount EMT")
+                            if (metroBusStopCount > 0) append(" · $metroBusStopCount MetroBus")
+                            if (metroValenciaStopCount > 0) append(" · $metroValenciaStopCount Metro")
+                            if (metroBusStopCount == 0 && metroValenciaStopCount == 0) {
+                                append(" · MetroBus y Metro listos para descargar")
+                            } else {
+                                append(" en caché")
+                            }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {

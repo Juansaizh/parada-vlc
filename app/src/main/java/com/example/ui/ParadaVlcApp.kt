@@ -94,6 +94,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.local.ThemeMode
+import com.example.data.local.TransitService
 import com.example.ui.screens.AlertEditorSheet
 import com.example.ui.screens.AlertsScreen
 import com.example.ui.screens.MapStopsScreen
@@ -514,12 +515,18 @@ fun ParadaVlcApp(
                                             }
                                         }
                                 ) {
-                                    val emtCount = remember(allStops) { allStops.count { !it.isMetroBus() } }
+                                    val emtCount = remember(allStops) {
+                                        allStops.count { it.transitService() == TransitService.EMT }
+                                    }
                                     val metroBusCount = remember(allStops) { allStops.count { it.isMetroBus() } }
+                                    val metroValenciaCount = remember(allStops) {
+                                        allStops.count { it.isMetroValencia() }
+                                    }
                                     SettingsScreen(
                                         preferences = preferences,
                                         emtStopCount = emtCount,
                                         metroBusStopCount = metroBusCount,
+                                        metroValenciaStopCount = metroValenciaCount,
                                         isSyncingCatalog = mapState.isSyncingCatalog,
                                         canScheduleExactAlarms = viewModel.canScheduleExactAlarms(),
                                         onToggleDynamicColor = viewModel::setUseDynamicColor,

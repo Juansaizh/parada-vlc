@@ -83,8 +83,11 @@ import com.example.background.AlertScheduler
 import com.example.data.local.BusAlertEntity
 import com.example.ui.components.EmtLineBadge
 import com.example.ui.theme.LineBadgeMetroBusYellow
+import com.example.ui.theme.LineBadgeMetroValenciaHub
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MetroBusAccentDark
+import com.example.ui.theme.MetroValenciaBrandDark
+import com.example.ui.theme.MetroValenciaBrandLight
 import com.example.ui.theme.OnLineBadgeMetroBusYellow
 import com.example.ui.theme.OnSwipeDeleteDark
 import com.example.ui.theme.OnSwipeDeleteLight
@@ -623,6 +626,18 @@ private fun BusRoutineCard(
                             text = "MetroBus",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                } else if (alert.isMetroValencia()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.28f else 0.16f)
+                    ) {
+                        Text(
+                            text = "Metro",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }

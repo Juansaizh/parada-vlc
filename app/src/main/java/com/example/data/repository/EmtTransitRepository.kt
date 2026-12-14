@@ -9,11 +9,13 @@ import com.example.data.remote.EmtRealtimeClient
 import com.example.data.remote.EmtRouteClient
 import com.example.data.remote.LiveBusPosition
 import com.example.data.remote.MetroBusGtfsClient
+import com.example.data.remote.MetroValenciaClient
 import com.example.data.remote.OpenDataValenciaApi
 import com.example.data.remote.RoutePoint
 import com.example.data.remote.ValenciaSeedStops
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.atan2
@@ -34,6 +36,7 @@ class EmtTransitRepository(
     private val realtimeClient: EmtRealtimeClient,
     private val routeClient: EmtRouteClient,
     private val metroBusClient: MetroBusGtfsClient,
+    private val metroValenciaClient: MetroValenciaClient,
     private val prefsRepo: UserPreferencesRepository
 ) {
     val allStopsFlow: Flow<List<EmtStopEntity>> = stopDao.observeAllStops()
@@ -92,6 +95,45 @@ class EmtTransitRepository(
                     syncedCount = stopDao.countStopsByService(TransitService.METROBUS.code),
                     fromNetwork = false,
                     errorMessage = err.localizedMessage ?: "No se pudo sincronizar el catálogo de MetroBus ATMV"
+                )
+            }
+        )
+    }
+
+    suspend fun ensureMetroValenciaSyncedIfNeeded(): CatalogSyncStatus = withContext(Dispatchers.IO) {
+        val existingCount = stopDao.countStopsByService(TransitService.METROVALENCIA.code)
+        val prefs = prefsRepo.getCurrentPreferences()
+        val staleThresholdMs = 3L * 24L * 60L * 60L * 1000L
+        val isStale = (System.currentTimeMillis() - prefs.lastMetroValenciaSyncEpoch) > staleThresholdMs
+        val needsSync = existingCount == 0 || isStale
+
+        if (needsSync) {
+            syncMetroValenciaCatalog(forceDownload = existingCount == 0 || isStale)
+        } else {
+            CatalogSyncStatus(syncedCount = existingCount, fromNetwork = false)
+        }
+    }
+
+    suspend fun syncMetroValenciaCatalog(forceDownload: Boolean = true): CatalogSyncStatus = withContext(Dispatchers.IO) {
+        val favoriteIds = stopDao.getFavoriteStopIdsByService(TransitService.METROVALENCIA.code).toSet()
+        val customNamesById = stopDao.getCustomNamedStopsByService(TransitService.METROVALENCIA.code)
+            .associate { it.stopId to it.customName }
+        val result = metroValenciaClient.downloadAndParseStops(
+            favoriteIds = favoriteIds,
+            customNamesById = customNamesById,
+            forceDownload = forceDownload
+        )
+        result.fold(
+            onSuccess = { stops ->
+                stopDao.upsertAll(stops)
+                prefsRepo.setLastMetroValenciaSyncEpoch(System.currentTimeMillis())
+                CatalogSyncStatus(syncedCount = stops.size, fromNetwork = true)
+            },
+            onFailure = { err ->
+                CatalogSyncStatus(
+                    syncedCount = stopDao.countStopsByService(TransitService.METROVALENCIA.code),
+                    fromNetwork = false,
+                    errorMessage = err.localizedMessage ?: "No se pudo sincronizar el catálogo de Metrovalencia (FGV)"
                 )
             }
         )
@@ -288,18 +330,54 @@ class EmtTransitRepository(
         if (cachedStop?.isMetroBus() == true) {
             return metroBusClient.fetchScheduledArrivals(cachedStop)
         }
+        if (cachedStop?.isMetroValencia() == true) {
+            return metroValenciaClient.fetchArrivals(cachedStop)
+        }
         val storedUrl = proximasLlegadasUrl.ifBlank {
             cachedStop?.validRealtimeUrlOrBlank().orEmpty()
         }
         return realtimeClient.fetchArrivals(stopId = stopId, proximasLlegadasUrl = storedUrl)
     }
 
-    suspend fun fetchArrivalsForStop(stop: EmtStopEntity): ArrivalFetchResult {
-        return if (stop.isMetroBus()) {
-            metroBusClient.fetchScheduledArrivals(stop)
-        } else {
-            realtimeClient.fetchArrivals(stopId = stop.stopId, proximasLlegadasUrl = stop.validRealtimeUrlOrBlank())
+    fun getPreloadedMetroValenciaArrivals(stopId: Int): ArrivalFetchResult.Success? =
+        metroValenciaClient.getCachedArrivals(stopId)
+
+    suspend fun prefetchMetroValenciaData(
+        anchorLat: Double,
+        anchorLon: Double
+    ) = withContext(Dispatchers.IO) {
+        val metroStops = allStopsFlow.first().filter { it.isMetroValencia() }
+        if (metroStops.isEmpty()) return@withContext
+        val priorityStops = buildList {
+            // Favorite Metrovalencia stations first (up to 3), then closest stations to user/camera
+            val favorites = metroStops
+                .filter { it.isFavorite }
+                .sortedBy { distanceMeters(anchorLat, anchorLon, it.latitude, it.longitude) }
+                .take(3)
+            addAll(favorites)
+            val favIds = favorites.mapTo(HashSet()) { it.stopId }
+            val nearest = metroStops
+                .filter { it.stopId !in favIds }
+                .sortedBy { distanceMeters(anchorLat, anchorLon, it.latitude, it.longitude) }
+                .take(6 - size)
+            addAll(nearest)
         }
+        metroValenciaClient.prewarmAndPrefetch(priorityStops)
+    }
+
+    suspend fun fetchArrivalsForStop(
+        stop: EmtStopEntity,
+        forceRefresh: Boolean = false
+    ): ArrivalFetchResult = when (stop.transitService()) {
+        TransitService.METROBUS -> metroBusClient.fetchScheduledArrivals(stop)
+        TransitService.METROVALENCIA -> metroValenciaClient.fetchArrivals(
+            stop = stop,
+            forceRefresh = forceRefresh
+        )
+        TransitService.EMT -> realtimeClient.fetchArrivals(
+            stopId = stop.stopId,
+            proximasLlegadasUrl = stop.validRealtimeUrlOrBlank()
+        )
     }
 
     suspend fun fetchLineRouteSegments(
@@ -312,6 +390,10 @@ class EmtTransitRepository(
             lineStops = lineStops
         )
         TransitService.METROBUS -> metroBusClient.fetchRouteSegments(
+            rawLine = line,
+            lineStops = lineStops
+        )
+        TransitService.METROVALENCIA -> metroValenciaClient.fetchRouteSegments(
             rawLine = line,
             lineStops = lineStops
         )
@@ -331,7 +413,8 @@ class EmtTransitRepository(
             anchorStop = anchorStop,
             realtimeClient = realtimeClient
         )
-        TransitService.METROBUS -> emptyList()
+        TransitService.METROBUS,
+        TransitService.METROVALENCIA -> emptyList()
     }
 
     companion object {

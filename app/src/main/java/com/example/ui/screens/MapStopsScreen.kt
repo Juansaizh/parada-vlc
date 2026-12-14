@@ -55,6 +55,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.DirectionsSubway
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
@@ -134,15 +135,19 @@ import com.example.ui.MapScreenUiState
 import com.example.ui.StopArrivalsUiState
 import com.example.ui.components.ArrivalCountdownPill
 import com.example.ui.components.EmtLineBadge
+import com.example.ui.components.EmtLineStyle
 import com.example.ui.components.LiveMapLocationSource
 import com.example.ui.components.ValenciaMapSurface
 import com.example.ui.components.formatDistanceMeters
 import com.example.ui.components.routeAccentColor
 import com.example.ui.theme.LineBadgeEmtRed
 import com.example.ui.theme.LineBadgeMetroBusYellow
+import com.example.ui.theme.LineBadgeMetroValenciaHub
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MetroBusAccentDark
 import com.example.ui.theme.MetroBusAccentLight
+import com.example.ui.theme.MetroValenciaBrandDark
+import com.example.ui.theme.MetroValenciaBrandLight
 import com.example.ui.theme.OnLineBadgeMetroBusYellow
 import com.example.ui.theme.TabularClockMediumStyle
 import com.example.ui.theme.TabularCodeSmallStyle
@@ -489,10 +494,10 @@ fun MapStopsScreen(
                             if (mapState.searchQuery.isEmpty()) {
                                 Text(
                                     text = stringResource(
-                                        if (mapState.selectedService == TransitService.METROBUS) {
-                                            R.string.map_search_placeholder_metrobus
-                                        } else {
-                                            R.string.map_search_placeholder
+                                        when (mapState.selectedService) {
+                                            TransitService.METROBUS -> R.string.map_search_placeholder_metrobus
+                                            TransitService.METROVALENCIA -> R.string.map_search_placeholder_metrovalencia
+                                            TransitService.EMT -> R.string.map_search_placeholder
                                         }
                                     ),
                                     style = MaterialTheme.typography.bodyLarge,
@@ -544,10 +549,10 @@ fun MapStopsScreen(
             if (mapState.isSyncingCatalog) {
                 Spacer(modifier = Modifier.height(6.dp))
                 LinearProgressIndicator(
-                    color = if (mapState.selectedService == TransitService.METROBUS) {
-                        if (isDark) MetroBusAccentDark else MetroBusAccentLight
-                    } else {
-                        MaterialTheme.colorScheme.primary
+                    color = when (mapState.selectedService) {
+                        TransitService.METROBUS -> if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                        TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                        TransitService.EMT -> MaterialTheme.colorScheme.primary
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -588,10 +593,10 @@ fun MapStopsScreen(
                     LazyColumn {
                         items(filteredStops.take(8), key = { it.stopId }) { stop ->
                             val stopCode = stop.displayStopCode()
-                            val iconTint = if (stop.isMetroBus()) {
-                                if (isDark) MetroBusAccentDark else MetroBusAccentLight
-                            } else {
-                                MaterialTheme.colorScheme.primary
+                            val iconTint = when (stop.transitService()) {
+                                TransitService.METROBUS -> if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                                TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                                TransitService.EMT -> MaterialTheme.colorScheme.primary
                             }
                             Row(
                                 modifier = Modifier
@@ -605,7 +610,7 @@ fun MapStopsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.DirectionsBus,
+                                    imageVector = if (stop.isMetroValencia()) Icons.Outlined.DirectionsSubway else Icons.Outlined.DirectionsBus,
                                     contentDescription = null,
                                     tint = iconTint,
                                     modifier = Modifier.size(20.dp)
@@ -619,10 +624,13 @@ fun MapStopsScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (stop.hasCustomName()) {
-                                            "${stop.name} · #$stopCode"
-                                        } else {
-                                            "#$stopCode · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
+                                        text = when {
+                                            stop.hasCustomName() && stop.isMetroValencia() ->
+                                                "${stop.name} · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
+                                            stop.hasCustomName() -> "${stop.name} · #$stopCode"
+                                            stop.isMetroValencia() ->
+                                                "Metrovalencia · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
+                                            else -> "#$stopCode · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -817,14 +825,22 @@ private fun TransitServiceSelectorMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isDark = LocalIsDarkTheme.current
-    val isMetroBus = selectedService == TransitService.METROBUS
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(durationMillis = 180),
         label = "service_chevron_rotation"
     )
-    val badgeColor = if (isMetroBus) LineBadgeMetroBusYellow else LineBadgeEmtRed
-    val badgeIconTint = if (isMetroBus) OnLineBadgeMetroBusYellow else Color.White
+    val badgeColor = when (selectedService) {
+        TransitService.EMT -> LineBadgeEmtRed
+        TransitService.METROBUS -> LineBadgeMetroBusYellow
+        TransitService.METROVALENCIA -> LineBadgeMetroValenciaHub
+    }
+    val badgeIconTint = if (selectedService == TransitService.METROBUS) OnLineBadgeMetroBusYellow else Color.White
+    val badgeIcon = if (selectedService == TransitService.METROVALENCIA) {
+        Icons.Outlined.DirectionsSubway
+    } else {
+        Icons.Outlined.DirectionsBus
+    }
 
     Box {
         Surface(
@@ -850,7 +866,7 @@ private fun TransitServiceSelectorMenu(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Outlined.DirectionsBus,
+                            imageVector = badgeIcon,
                             contentDescription = null,
                             tint = badgeIconTint,
                             modifier = Modifier.size(15.dp)
@@ -882,12 +898,21 @@ private fun TransitServiceSelectorMenu(
         ) {
             TransitService.entries.forEach { service ->
                 val isSelected = service == selectedService
-                val dotColor = if (service == TransitService.METROBUS) LineBadgeMetroBusYellow else LineBadgeEmtRed
+                val dotColor = when (service) {
+                    TransitService.EMT -> LineBadgeEmtRed
+                    TransitService.METROBUS -> LineBadgeMetroBusYellow
+                    TransitService.METROVALENCIA -> LineBadgeMetroValenciaHub
+                }
                 val dotContent = if (service == TransitService.METROBUS) OnLineBadgeMetroBusYellow else Color.White
-                val optionTag = if (service == TransitService.METROBUS) {
-                    "service_option_metrobus"
+                val dotIcon = if (service == TransitService.METROVALENCIA) {
+                    Icons.Outlined.DirectionsSubway
                 } else {
-                    "service_option_emt"
+                    Icons.Outlined.DirectionsBus
+                }
+                val optionTag = when (service) {
+                    TransitService.EMT -> "service_option_emt"
+                    TransitService.METROBUS -> "service_option_metrobus"
+                    TransitService.METROVALENCIA -> "service_option_metrovalencia"
                 }
                 DropdownMenuItem(
                     text = {
@@ -903,7 +928,7 @@ private fun TransitServiceSelectorMenu(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Outlined.DirectionsBus,
+                                        imageVector = dotIcon,
                                         contentDescription = null,
                                         tint = dotContent,
                                         modifier = Modifier.size(18.dp)
@@ -928,10 +953,10 @@ private fun TransitServiceSelectorMenu(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "Servicio activo",
-                                    tint = if (service == TransitService.METROBUS) {
-                                        if (isDark) MetroBusAccentDark else MetroBusAccentLight
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
+                                    tint = when (service) {
+                                        TransitService.METROBUS -> if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                                        TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                                        TransitService.EMT -> MaterialTheme.colorScheme.primary
                                     },
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -958,12 +983,12 @@ private fun ActiveRoutePill(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
-    val routeAccent = routeAccentColor(isDark, activeRoute.service)
+    val routeAccent = routeAccentColor(isDark, activeRoute.service, activeRoute.line)
     val canReopenStop = activeRoute.originStopId != null
     Surface(
         shape = CircleShape,
         color = floatingSurfaceColor,
-        border = BorderStroke(1.2.dp, routeAccent.copy(alpha = if (isDark) 0.72f else 0.55f)),
+        border = BorderStroke(1.5.dp, routeAccent.copy(alpha = if (isDark) 0.82f else 0.70f)),
         shadowElevation = 5.dp,
         modifier = modifier
             .widthIn(max = 360.dp)
@@ -995,7 +1020,11 @@ private fun ActiveRoutePill(
                     service = activeRoute.service
                 )
                 Text(
-                    text = "Ruta ${activeRoute.line}",
+                    text = if (activeRoute.service == TransitService.METROVALENCIA) {
+                        "Línea ${EmtLineStyle.normalizeLineCode(activeRoute.line)}"
+                    } else {
+                        "Ruta ${activeRoute.line}"
+                    },
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1012,19 +1041,29 @@ private fun ActiveRoutePill(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                } else if (activeRoute.service == TransitService.METROBUS) {
+                } else if (activeRoute.service == TransitService.METROBUS || activeRoute.service == TransitService.METROVALENCIA) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.DirectionsBus,
+                            imageVector = if (activeRoute.service == TransitService.METROVALENCIA) {
+                                Icons.Outlined.DirectionsSubway
+                            } else {
+                                Icons.Outlined.DirectionsBus
+                            },
                             contentDescription = null,
                             tint = routeAccent,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = stringResource(R.string.map_scheduled_badge),
+                            text = stringResource(
+                                if (activeRoute.service == TransitService.METROVALENCIA) {
+                                    R.string.map_route_fgv_network
+                                } else {
+                                    R.string.map_scheduled_badge
+                                }
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1322,7 +1361,11 @@ private fun StopListCard(
                 Spacer(modifier = Modifier.height(3.dp))
                 val distLabel = formatDistanceMeters(distanceMeters)
                 val stopCode = stop.displayStopCode()
-                val codePrefix = if (stop.isMetroBus()) "MetroBus · #$stopCode" else "#$stopCode"
+                val codePrefix = when (stop.transitService()) {
+                    TransitService.METROBUS -> "MetroBus · #$stopCode"
+                    TransitService.METROVALENCIA -> "Metrovalencia"
+                    TransitService.EMT -> "#$stopCode"
+                }
                 Text(
                     text = if (distLabel != null) "$codePrefix · $distLabel" else codePrefix,
                     style = TabularCodeSmallStyle,
@@ -1748,17 +1791,21 @@ private fun SelectedStopLiveSheet(
                         Spacer(modifier = Modifier.height(5.dp))
                         val distText = formatDistanceMeters(distanceMeters)
                         val stopCode = stop.displayStopCode()
-                        val chipBg = if (stop.isMetroBus()) {
-                            LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.24f else 0.32f)
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
+                        val chipBg = when (stop.transitService()) {
+                            TransitService.METROBUS -> LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.24f else 0.32f)
+                            TransitService.METROVALENCIA -> LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.24f else 0.16f)
+                            TransitService.EMT -> MaterialTheme.colorScheme.secondaryContainer
                         }
-                        val chipFg = if (stop.isMetroBus()) {
-                            if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
+                        val chipFg = when (stop.transitService()) {
+                            TransitService.METROBUS -> if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow
+                            TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                            TransitService.EMT -> MaterialTheme.colorScheme.onSecondaryContainer
                         }
-                        val chipPrefix = if (stop.isMetroBus()) "MetroBus · #$stopCode" else "#$stopCode"
+                        val chipPrefix = when (stop.transitService()) {
+                            TransitService.METROBUS -> "MetroBus · #$stopCode"
+                            TransitService.METROVALENCIA -> "Metrovalencia"
+                            TransitService.EMT -> "#$stopCode"
+                        }
                         Surface(
                             shape = CircleShape,
                             color = chipBg
@@ -1780,6 +1827,47 @@ private fun SelectedStopLiveSheet(
                             contentDescription = "Marcar favorita",
                             tint = if (stop.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+
+                // Tappable official colored line strip for Metrovalencia stations
+                val stationLines = remember(stop.stopId, stop.linesCsv) { stop.parsedLines() }
+                if (stop.isMetroValencia() && stationLines.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        stationLines.forEach { line ->
+                            val normLine = EmtLineStyle.normalizeLineCode(line)
+                            val isSelectedLine = activeRouteLine != null &&
+                                EmtLineStyle.normalizeLineCode(activeRouteLine) == normLine
+                            val lineColor = routeAccentColor(isDark, TransitService.METROVALENCIA, normLine)
+                            Surface(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    if (isExpanded) {
+                                        animateToDetent(targetExpanded = false)
+                                    }
+                                    onToggleLineRoute(normLine)
+                                },
+                                shape = CircleShape,
+                                color = if (isSelectedLine) lineColor.copy(alpha = if (isDark) 0.26f else 0.16f) else Color.Transparent,
+                                border = if (isSelectedLine) {
+                                    BorderStroke(1.8.dp, lineColor)
+                                } else null,
+                                modifier = Modifier.testTag("station_line_badge_$normLine")
+                            ) {
+                                Box(modifier = Modifier.padding(3.dp)) {
+                                    EmtLineBadge(
+                                        line = normLine,
+                                        size = 30.dp,
+                                        service = TransitService.METROVALENCIA
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1911,8 +1999,11 @@ private fun SelectedStopLiveSheet(
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = stringResource(
-                                    if (stop.isMetroBus()) R.string.map_loading_arrivals_metrobus
-                                    else R.string.map_loading_arrivals
+                                    when (stop.transitService()) {
+                                        TransitService.METROBUS -> R.string.map_loading_arrivals_metrobus
+                                        TransitService.METROVALENCIA -> R.string.map_loading_arrivals_metrovalencia
+                                        TransitService.EMT -> R.string.map_loading_arrivals
+                                    }
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1922,9 +2013,10 @@ private fun SelectedStopLiveSheet(
 
                     is StopArrivalsUiState.Loaded -> {
                         val isScheduledList = arrivalsState.arrivals.any { it.isScheduled }
+                        val isLiveMetroValencia = stop.isMetroValencia() && !isScheduledList
                         val showExpandToggle = isListScrollable || isExpanded
                         Column(modifier = Modifier.fillMaxSize()) {
-                            if (isScheduledList || showExpandToggle) {
+                            if (isScheduledList || isLiveMetroValencia || showExpandToggle) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1933,6 +2025,16 @@ private fun SelectedStopLiveSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (isScheduledList) {
+                                        val schedBg = if (stop.isMetroValencia()) {
+                                            LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.24f else 0.16f)
+                                        } else {
+                                            LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.22f else 0.28f)
+                                        }
+                                        val schedFg = if (stop.isMetroValencia()) {
+                                            if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                                        } else {
+                                            if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow
+                                        }
                                         Row(
                                             modifier = Modifier.weight(1f),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1940,18 +2042,44 @@ private fun SelectedStopLiveSheet(
                                         ) {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.22f else 0.28f)
+                                                color = schedBg
                                             ) {
                                                 Text(
                                                     text = stringResource(R.string.map_scheduled_badge),
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow,
+                                                    color = schedFg,
                                                     maxLines = 1,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )
                                             }
                                             Text(
                                                 text = stringResource(R.string.map_scheduled_no_realtime),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    } else if (isLiveMetroValencia) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.26f else 0.16f)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.map_live_fgv_badge),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = stringResource(R.string.map_live_fgv_sub),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -2010,8 +2138,11 @@ private fun SelectedStopLiveSheet(
                         ) {
                             Text(
                                 text = stringResource(
-                                    if (stop.isMetroBus()) R.string.map_no_arrivals_metrobus
-                                    else R.string.map_no_arrivals
+                                    when (stop.transitService()) {
+                                        TransitService.METROBUS -> R.string.map_no_arrivals_metrobus
+                                        TransitService.METROVALENCIA -> R.string.map_no_arrivals_metrovalencia
+                                        TransitService.EMT -> R.string.map_no_arrivals
+                                    }
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2118,18 +2249,18 @@ private fun ArrivalRow(
     onClick: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
-    val routeAccent = routeAccentColor(isDark, service)
+    val routeAccent = routeAccentColor(isDark, service, arrival.line)
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = if (isRouteActive) {
-            routeAccent.copy(alpha = if (isDark) 0.14f else 0.08f)
+            routeAccent.copy(alpha = if (isDark) 0.16f else 0.10f)
         } else {
             Color.Transparent
         },
         border = if (isRouteActive) {
-            BorderStroke(1.dp, routeAccent.copy(alpha = if (isDark) 0.55f else 0.42f))
+            BorderStroke(1.2.dp, routeAccent.copy(alpha = if (isDark) 0.65f else 0.52f))
         } else {
             null
         },

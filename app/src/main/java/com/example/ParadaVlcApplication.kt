@@ -8,6 +8,7 @@ import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.EmtRealtimeClient
 import com.example.data.remote.EmtRouteClient
 import com.example.data.remote.MetroBusGtfsClient
+import com.example.data.remote.MetroValenciaClient
 import com.example.data.remote.OpenDataValenciaApi
 import com.example.data.repository.BusAlertRepository
 import com.example.data.repository.EmtTransitRepository
@@ -43,6 +44,7 @@ class AppContainer(application: Application) {
     val realtimeClient = EmtRealtimeClient(okHttpClient)
     val routeClient = EmtRouteClient(application, okHttpClient)
     val metroBusClient = MetroBusGtfsClient(application, okHttpClient)
+    val metroValenciaClient = MetroValenciaClient(application, okHttpClient)
 
     val transitRepository = EmtTransitRepository(
         stopDao = database.emtStopDao(),
@@ -50,6 +52,7 @@ class AppContainer(application: Application) {
         realtimeClient = realtimeClient,
         routeClient = routeClient,
         metroBusClient = metroBusClient,
+        metroValenciaClient = metroValenciaClient,
         prefsRepo = preferencesRepository
     )
 

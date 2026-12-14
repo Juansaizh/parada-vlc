@@ -92,7 +92,11 @@ object NotificationHelper {
 
         val service = alert.transitService()
         val stopTitle = alert.stopName.ifBlank {
-            if (service == TransitService.METROBUS) "Parada MetroBus" else "Parada EMT"
+            when (service) {
+                TransitService.METROVALENCIA -> "Estación Metrovalencia"
+                TransitService.METROBUS -> "Parada MetroBus"
+                TransitService.EMT -> "Parada EMT"
+            }
         }
         val sortedArrivals = matchingArrivals.sortedWith(
             compareBy<BusArrival> { it.minutesRemaining }.thenBy { it.line }
@@ -101,11 +105,16 @@ object NotificationHelper {
         // Accessibility / Wear / fallback summary text
         val fallbackSummary = when {
             sortedArrivals.isNotEmpty() -> sortedArrivals.take(2).joinToString("  |  ", transform = ::formatArrivalLine)
-            statusError != null -> if (service == TransitService.METROBUS) "Sin horario MetroBus" else "Sin conexión con EMT"
+            statusError != null -> when (service) {
+                TransitService.METROVALENCIA -> "Sin horario Metrovalencia"
+                TransitService.METROBUS -> "Sin horario MetroBus"
+                TransitService.EMT -> "Sin conexión con EMT"
+            }
             else -> {
                 val tracked = alert.selectedLines()
                 if (tracked.isNotEmpty()) {
-                    "Bus ${tracked.joinToString(", ")} · Sin próximas llegadas"
+                    val prefix = if (service == TransitService.METROVALENCIA) "L" else "Bus "
+                    "$prefix${tracked.joinToString(", ")} · Sin próximas llegadas"
                 } else {
                     "Sin próximas llegadas"
                 }

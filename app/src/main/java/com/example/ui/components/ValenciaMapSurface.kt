@@ -90,18 +90,26 @@ private const val VALENCIA_CENTER_LAT = 39.4699
 private const val VALENCIA_CENTER_LON = -0.3763
 private const val MIN_ZOOM_FOR_ALL_STOPS = 15.1f
 private const val MIN_ZOOM_FOR_METROBUS_STOPS = 13.4f
+private const val MIN_ZOOM_FOR_METROVALENCIA_STOPS = 11.4f
 private const val MIN_ZOOM_FOR_FAVORITES = 13.7f
 private const val MIN_ZOOM_FOR_METROBUS_FAVORITES = 11.8f
+private const val MIN_ZOOM_FOR_METROVALENCIA_FAVORITES = 10.2f
 private const val DEFAULT_CITY_ZOOM = 15.3f
 private const val USER_LOCATION_ZOOM = 16.5f
 private const val SELECTED_STOP_ZOOM = 16.6f
 
 internal fun routeAccentColor(
     isDark: Boolean,
-    service: TransitService = TransitService.EMT
+    service: TransitService = TransitService.EMT,
+    line: String? = null
 ): Color = when (service) {
     TransitService.EMT -> Color(0xFFD40A2E)
     TransitService.METROBUS -> if (isDark) Color(0xFFF5C418) else Color(0xFFD99B00)
+    TransitService.METROVALENCIA -> if (!line.isNullOrBlank()) {
+        Color(EmtLineStyle.metroValenciaLineColorArgb(line))
+    } else {
+        if (isDark) Color(0xFF2CC49B) else Color(0xFF068E63)
+    }
 }
 
 private data class IndexedRouteSegment(
@@ -385,43 +393,50 @@ private fun NativeGoogleMapLayer(
 
     val cameraTarget = cameraPositionState.position.target
     val currentZoom = cameraPositionState.position.zoom
-    val minZoomAllStops = if (selectedService == TransitService.METROBUS) {
-        MIN_ZOOM_FOR_METROBUS_STOPS
-    } else {
-        MIN_ZOOM_FOR_ALL_STOPS
+    val minZoomAllStops = when (selectedService) {
+        TransitService.METROBUS -> MIN_ZOOM_FOR_METROBUS_STOPS
+        TransitService.METROVALENCIA -> MIN_ZOOM_FOR_METROVALENCIA_STOPS
+        TransitService.EMT -> MIN_ZOOM_FOR_ALL_STOPS
     }
-    val minZoomFavorites = if (selectedService == TransitService.METROBUS) {
-        MIN_ZOOM_FOR_METROBUS_FAVORITES
-    } else {
-        MIN_ZOOM_FOR_FAVORITES
+    val minZoomFavorites = when (selectedService) {
+        TransitService.METROBUS -> MIN_ZOOM_FOR_METROBUS_FAVORITES
+        TransitService.METROVALENCIA -> MIN_ZOOM_FOR_METROVALENCIA_FAVORITES
+        TransitService.EMT -> MIN_ZOOM_FOR_FAVORITES
     }
+    val minZoomActiveRoute = if (selectedService == TransitService.METROVALENCIA) 9.8f else 11.2f
     val showAllStops = currentZoom >= minZoomAllStops
     val showFavorites = currentZoom >= minZoomFavorites
     val activeLine = activeRoute?.line
 
     val visibleStops = remember(
         stops,
+        selectedService,
         cameraTarget.latitude,
         cameraTarget.longitude,
         showAllStops,
         showFavorites,
         selectedStop?.stopId,
         activeLine,
-        currentZoom >= 11.2f
+        currentZoom >= minZoomActiveRoute
     ) {
         val base = when {
-            activeLine != null && currentZoom >= 11.2f -> {
-                val activeKeys = when (activeLine.uppercase()) {
-                    "C2" -> setOf("C2", "79", "80")
-                    "C3" -> setOf("C3", "89", "90")
-                    "79" -> setOf("79", "C2")
-                    "80" -> setOf("80", "C2")
-                    "89" -> setOf("89", "C3")
-                    "90" -> setOf("90", "C3")
-                    else -> setOf(activeLine.uppercase())
+            activeLine != null && currentZoom >= minZoomActiveRoute -> {
+                val activeKeys = if (selectedService == TransitService.EMT) {
+                    when (activeLine.uppercase()) {
+                        "C2" -> setOf("C2", "79", "80")
+                        "C3" -> setOf("C3", "89", "90")
+                        "79" -> setOf("79", "C2")
+                        "80" -> setOf("80", "C2")
+                        "89" -> setOf("89", "C3")
+                        "90" -> setOf("90", "C3")
+                        else -> setOf(activeLine.uppercase())
+                    }
+                } else {
+                    setOf(EmtLineStyle.normalizeLineCode(activeLine))
                 }
+                val routeLimit = if (selectedService == TransitService.METROVALENCIA) 95 else 75
                 val routeStops = stops.filter { stop ->
-                    stop.parsedLines().any { it.uppercase() in activeKeys }
+                    stop.parsedLines().any { EmtLineStyle.normalizeLineCode(it) in activeKeys }
                 }.sortedBy {
                     EmtTransitRepository.distanceMeters(
                         cameraTarget.latitude,
@@ -429,7 +444,7 @@ private fun NativeGoogleMapLayer(
                         it.latitude,
                         it.longitude
                     )
-                }.take(75)
+                }.take(routeLimit)
                 if (showAllStops) {
                     val nearby = stops.sortedBy {
                         EmtTransitRepository.distanceMeters(
@@ -451,7 +466,7 @@ private fun NativeGoogleMapLayer(
                     it.latitude,
                     it.longitude
                 )
-            }.take(65)
+            }.take(if (selectedService == TransitService.METROVALENCIA) 120 else 65)
             showFavorites -> stops.filter { it.isFavorite }.sortedBy {
                 EmtTransitRepository.distanceMeters(
                     cameraTarget.latitude,
@@ -475,9 +490,13 @@ private fun NativeGoogleMapLayer(
             .orEmpty()
     }
 
+    val showDirectionalWave = activeRoute != null &&
+        activeRoute.service != TransitService.METROVALENCIA &&
+        indexedRouteSegments.isNotEmpty()
+
     var wavePhase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(activeRoute?.line, indexedRouteSegments.isNotEmpty()) {
-        if (activeRoute == null || indexedRouteSegments.isEmpty()) {
+    LaunchedEffect(activeRoute?.line, activeRoute?.service, showDirectionalWave) {
+        if (!showDirectionalWave) {
             wavePhase = 0f
             return@LaunchedEffect
         }
@@ -511,14 +530,20 @@ private fun NativeGoogleMapLayer(
             val normalIcon = remember(isDark, density, selectedService) {
                 createNormalStopIcon(isDark, density, selectedService)
             }
+            val metroNormalIconCache = remember(isDark, density) {
+                HashMap<Int, BitmapDescriptor?>()
+            }
+            val metroSelectedIconCache = remember(isDark, density) {
+                HashMap<Int, BitmapDescriptor?>()
+            }
             val favoriteIcon = remember(isDark, density) { createFavoriteStopIcon(isDark, density) }
             val selectedIcon = remember(isDark, density, selectedService) {
                 createSelectedStopIcon(isDark, density, selectedService)
             }
             val liveBusIcon = remember(isDark, density) { createLiveBusPinIcon(isDark, density) }
-            // Active bus route itinerary polylines with subtle directional wave
+            // Active transit route itinerary polylines with subtle directional wave
             if (activeRoute != null && indexedRouteSegments.isNotEmpty()) {
-                val routeColor = routeAccentColor(isDark, activeRoute.service)
+                val routeColor = routeAccentColor(isDark, activeRoute.service, activeRoute.line)
                 val routeCasingColor = if (isDark) Color(0xCC0B1021) else Color(0xEBFFFFFF)
                 val casingWidthPx = (7.2f * density).coerceIn(15.5f, 24f)
                 val coreWidthPx = (4.8f * density).coerceIn(10.5f, 16.5f)
@@ -548,7 +573,7 @@ private fun NativeGoogleMapLayer(
                         )
                     }
 
-                    if (indexedSeg.totalMeters >= 180.0) {
+                    if (showDirectionalWave && indexedSeg.totalMeters >= 180.0) {
                         val waveCount = ceil(indexedSeg.totalMeters / 2200.0).toInt().coerceIn(2, 4)
                         val waveSpacing = indexedSeg.totalMeters / waveCount
                         val waveLength = (waveSpacing * 0.28).coerceIn(140.0, 520.0)
@@ -601,13 +626,39 @@ private fun NativeGoogleMapLayer(
                         MarkerState(position = LatLng(stop.latitude, stop.longitude))
                     }
                     val markerIcon = when {
+                        selectedService == TransitService.METROVALENCIA && isSelected -> {
+                            val accentArgb = metroValenciaStopAccentArgb(stop, activeRoute?.line)
+                            metroSelectedIconCache.getOrPut(accentArgb) {
+                                createSelectedStopIcon(
+                                    isDark = isDark,
+                                    density = density,
+                                    service = TransitService.METROVALENCIA,
+                                    accentArgbOverride = accentArgb
+                                )
+                            }
+                        }
                         isSelected -> selectedIcon
                         stop.isFavorite -> favoriteIcon
+                        selectedService == TransitService.METROVALENCIA -> {
+                            val accentArgb = metroValenciaStopAccentArgb(stop, activeRoute?.line)
+                            metroNormalIconCache.getOrPut(accentArgb) {
+                                createNormalStopIcon(
+                                    isDark = isDark,
+                                    density = density,
+                                    service = TransitService.METROVALENCIA,
+                                    accentArgbOverride = accentArgb
+                                )
+                            }
+                        }
                         else -> normalIcon
                     }
                     Marker(
                         state = markerState,
-                        title = "#${stop.displayStopCode()} · ${stop.displayName()}",
+                        title = if (stop.isMetroValencia()) {
+                            stop.displayName()
+                        } else {
+                            "#${stop.displayStopCode()} · ${stop.displayName()}"
+                        },
                         snippet = "Líneas: ${stop.parsedLines().take(6).joinToString(", ")}",
                         icon = markerIcon,
                         anchor = Offset(0.5f, 0.5f),
@@ -711,10 +762,83 @@ private fun NativeGoogleMapLayer(
     }
 }
 
+private fun metroValenciaStopAccentArgb(
+    stop: EmtStopEntity,
+    activeRouteLine: String?
+): Int {
+    val lines = stop.parsedLines().map { EmtLineStyle.normalizeLineCode(it) }.distinct()
+    val normActive = activeRouteLine?.let { EmtLineStyle.normalizeLineCode(it) }
+    if (!normActive.isNullOrBlank() && normActive in lines) {
+        return EmtLineStyle.metroValenciaLineColorArgb(normActive)
+    }
+    return if (lines.size == 1) {
+        EmtLineStyle.metroValenciaLineColorArgb(lines.first())
+    } else {
+        EmtLineStyle.METROVALENCIA_HUB_ARGB
+    }
+}
+
+private fun isLightAccentArgb(argb: Int): Boolean {
+    val r = AndroidColor.red(argb)
+    val g = AndroidColor.green(argb)
+    val b = AndroidColor.blue(argb)
+    val luminance = (0.299 * r + 0.587 * g + 0.114 * b)
+    return luminance >= 168.0
+}
+
+private fun drawMetroTrainFront(
+    canvas: AndroidCanvas,
+    cx: Float,
+    cy: Float,
+    u: Float,
+    bodyColor: Int,
+    cutoutColor: Int,
+    paint: Paint
+) {
+    val trainW = 11.8f * u
+    val trainH = 12.6f * u
+    val left = cx - trainW / 2f
+    val top = cy - trainH / 2f - 0.8f * u
+    val rect = RectF(left, top, left + trainW, top + trainH)
+
+    // Train body with rounded metro crown
+    paint.style = Paint.Style.FILL
+    paint.color = bodyColor
+    canvas.drawRoundRect(rect, 3.6f * u, 3.6f * u, paint)
+
+    // Tiny angled rail tracks under the metro body
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1.55f * u
+    paint.strokeCap = Paint.Cap.ROUND
+    canvas.drawLine(left + 2.4f * u, rect.bottom + 0.4f * u, left + 0.7f * u, rect.bottom + 2.3f * u, paint)
+    canvas.drawLine(rect.right - 2.4f * u, rect.bottom + 0.4f * u, rect.right - 0.7f * u, rect.bottom + 2.3f * u, paint)
+    paint.style = Paint.Style.FILL
+
+    // Destination bar slit at top
+    paint.color = cutoutColor
+    canvas.drawRoundRect(
+        RectF(cx - 2.2f * u, top + 1.1f * u, cx + 2.2f * u, top + 2.1f * u),
+        0.5f * u, 0.5f * u, paint
+    )
+
+    // Wide metro windshield
+    canvas.drawRoundRect(
+        RectF(left + 1.8f * u, top + 3.0f * u, rect.right - 1.8f * u, top + 7.4f * u),
+        1.2f * u, 1.2f * u, paint
+    )
+
+    // Two headlights
+    val lightR = 1.1f * u
+    val lightY = rect.bottom - 2.2f * u
+    canvas.drawCircle(left + 3.0f * u, lightY, lightR, paint)
+    canvas.drawCircle(rect.right - 3.0f * u, lightY, lightR, paint)
+}
+
 private fun createNormalStopIcon(
     isDark: Boolean,
     density: Float,
-    service: TransitService
+    service: TransitService,
+    accentArgbOverride: Int? = null
 ): BitmapDescriptor? = runCatching {
     val sizePx = (30f * density).toInt().coerceAtLeast(46)
     val scale = sizePx / (34f * density)
@@ -727,15 +851,19 @@ private fun createNormalStopIcon(
 
     val obsidian = 0xFF111622.toInt()
     val isMetroBus = service == TransitService.METROBUS
+    val isMetroValencia = service == TransitService.METROVALENCIA
     val badgeAccent = when {
+        accentArgbOverride != null -> accentArgbOverride
+        isMetroValencia -> EmtLineStyle.METROVALENCIA_HUB_ARGB
         isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFFF2B705.toInt()
         else -> 0xFFD40A2E.toInt()
     }
     val outerRing = if (isDark) obsidian else AndroidColor.WHITE
-    val busBody = when {
+    val vehicleBody = when {
         isMetroBus -> 0xFF1C1604.toInt()
         isDark -> obsidian
+        isMetroValencia && isLightAccentArgb(badgeAccent) -> 0xFF1C1604.toInt()
         else -> AndroidColor.WHITE
     }
 
@@ -748,49 +876,61 @@ private fun createNormalStopIcon(
     paint.color = outerRing
     canvas.drawCircle(cx, cy, 13.8f * u, paint)
 
-    // Accent fill matching route line
+    // Accent fill matching service or Metrovalencia line color
     paint.color = badgeAccent
     canvas.drawCircle(cx, cy, 11.7f * u, paint)
 
-    // Front-view bus icon inside the badge
-    val busW = 12.6f * u
-    val busH = 13.0f * u
-    val busLeft = cx - busW / 2f
-    val busTop = cy - busH / 2f - 0.5f * u
-    val busRect = RectF(busLeft, busTop, busLeft + busW, busTop + busH)
+    if (isMetroValencia) {
+        drawMetroTrainFront(
+            canvas = canvas,
+            cx = cx,
+            cy = cy,
+            u = u,
+            bodyColor = vehicleBody,
+            cutoutColor = badgeAccent,
+            paint = paint
+        )
+    } else {
+        // Front-view bus icon inside the badge
+        val busW = 12.6f * u
+        val busH = 13.0f * u
+        val busLeft = cx - busW / 2f
+        val busTop = cy - busH / 2f - 0.5f * u
+        val busRect = RectF(busLeft, busTop, busLeft + busW, busTop + busH)
 
-    paint.color = busBody
-    canvas.drawRoundRect(busRect, 2.7f * u, 2.7f * u, paint)
+        paint.color = vehicleBody
+        canvas.drawRoundRect(busRect, 2.7f * u, 2.7f * u, paint)
 
-    // Tiny wheels under bus body
-    val wheelW = 2.3f * u
-    val wheelH = 1.9f * u
-    canvas.drawRoundRect(
-        RectF(busLeft + 1.4f * u, busRect.bottom - 0.5f * u, busLeft + 1.4f * u + wheelW, busRect.bottom + wheelH),
-        0.9f * u, 0.9f * u, paint
-    )
-    canvas.drawRoundRect(
-        RectF(busRect.right - 1.4f * u - wheelW, busRect.bottom - 0.5f * u, busRect.right - 1.4f * u, busRect.bottom + wheelH),
-        0.9f * u, 0.9f * u, paint
-    )
+        // Tiny wheels under bus body
+        val wheelW = 2.3f * u
+        val wheelH = 1.9f * u
+        canvas.drawRoundRect(
+            RectF(busLeft + 1.4f * u, busRect.bottom - 0.5f * u, busLeft + 1.4f * u + wheelW, busRect.bottom + wheelH),
+            0.9f * u, 0.9f * u, paint
+        )
+        canvas.drawRoundRect(
+            RectF(busRect.right - 1.4f * u - wheelW, busRect.bottom - 0.5f * u, busRect.right - 1.4f * u, busRect.bottom + wheelH),
+            0.9f * u, 0.9f * u, paint
+        )
 
-    // Windshield cutout
-    paint.color = badgeAccent
-    canvas.drawRoundRect(
-        RectF(
-            busLeft + 1.8f * u,
-            busTop + 2.1f * u,
-            busRect.right - 1.8f * u,
-            busTop + 7.2f * u
-        ),
-        1.2f * u, 1.2f * u, paint
-    )
+        // Windshield cutout
+        paint.color = badgeAccent
+        canvas.drawRoundRect(
+            RectF(
+                busLeft + 1.8f * u,
+                busTop + 2.1f * u,
+                busRect.right - 1.8f * u,
+                busTop + 7.2f * u
+            ),
+            1.2f * u, 1.2f * u, paint
+        )
 
-    // Two headlights
-    val lightR = 1.15f * u
-    val lightY = busRect.bottom - 2.3f * u
-    canvas.drawCircle(busLeft + 3.0f * u, lightY, lightR, paint)
-    canvas.drawCircle(busRect.right - 3.0f * u, lightY, lightR, paint)
+        // Two headlights
+        val lightR = 1.15f * u
+        val lightY = busRect.bottom - 2.3f * u
+        canvas.drawCircle(busLeft + 3.0f * u, lightY, lightR, paint)
+        canvas.drawCircle(busRect.right - 3.0f * u, lightY, lightR, paint)
+    }
 
     BitmapDescriptorFactory.fromBitmap(bitmap)
 }.getOrNull()
@@ -844,7 +984,8 @@ private fun createFavoriteStopIcon(
 private fun createSelectedStopIcon(
     isDark: Boolean,
     density: Float,
-    service: TransitService
+    service: TransitService,
+    accentArgbOverride: Int? = null
 ): BitmapDescriptor? = runCatching {
     val sizePx = (48f * density).toInt().coerceAtLeast(72)
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -855,13 +996,17 @@ private fun createSelectedStopIcon(
 
     val obsidian = 0xFF111622.toInt()
     val isMetroBus = service == TransitService.METROBUS
+    val isMetroValencia = service == TransitService.METROVALENCIA
     val accentColor = when {
+        accentArgbOverride != null -> accentArgbOverride
+        isMetroValencia -> EmtLineStyle.METROVALENCIA_HUB_ARGB
         isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFFE0A200.toInt()
         else -> 0xFFD40A2E.toInt()
     }
     val coreFill = if (isDark) obsidian else AndroidColor.WHITE
     val iconColor = when {
+        isMetroValencia -> accentColor
         isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFF1C1604.toInt()
         isDark -> 0xFFFF2E4D.toInt()
@@ -870,11 +1015,12 @@ private fun createSelectedStopIcon(
 
     // Luminous translucent focus halo around the selected stop
     paint.style = Paint.Style.FILL
-    paint.color = if (isMetroBus) {
-        AndroidColor.argb(74, 242, 183, 5)
-    } else {
-        AndroidColor.argb(if (isDark) 82 else 58, 212, 10, 46)
-    }
+    paint.color = AndroidColor.argb(
+        if (isDark) 84 else 62,
+        AndroidColor.red(accentColor),
+        AndroidColor.green(accentColor),
+        AndroidColor.blue(accentColor)
+    )
     canvas.drawCircle(cx, cy, 22.0f * density, paint)
 
     // Subtle elevation shadow
@@ -889,45 +1035,57 @@ private fun createSelectedStopIcon(
     paint.color = coreFill
     canvas.drawCircle(cx, cy, 12.2f * density, paint)
 
-    // Crisp bus front icon inside the medallion
-    val busW = 12.6f * density
-    val busH = 13.0f * density
-    val busLeft = cx - busW / 2f
-    val busTop = cy - busH / 2f - 0.5f * density
-    val busRect = RectF(busLeft, busTop, busLeft + busW, busTop + busH)
+    if (isMetroValencia) {
+        drawMetroTrainFront(
+            canvas = canvas,
+            cx = cx,
+            cy = cy,
+            u = density,
+            bodyColor = iconColor,
+            cutoutColor = coreFill,
+            paint = paint
+        )
+    } else {
+        // Crisp bus front icon inside the medallion
+        val busW = 12.6f * density
+        val busH = 13.0f * density
+        val busLeft = cx - busW / 2f
+        val busTop = cy - busH / 2f - 0.5f * density
+        val busRect = RectF(busLeft, busTop, busLeft + busW, busTop + busH)
 
-    paint.color = iconColor
-    canvas.drawRoundRect(busRect, 2.7f * density, 2.7f * density, paint)
+        paint.color = iconColor
+        canvas.drawRoundRect(busRect, 2.7f * density, 2.7f * density, paint)
 
-    // Tiny wheels under bus body
-    val wheelW = 2.3f * density
-    val wheelH = 1.9f * density
-    canvas.drawRoundRect(
-        RectF(busLeft + 1.4f * density, busRect.bottom - 0.5f * density, busLeft + 1.4f * density + wheelW, busRect.bottom + wheelH),
-        0.9f * density, 0.9f * density, paint
-    )
-    canvas.drawRoundRect(
-        RectF(busRect.right - 1.4f * density - wheelW, busRect.bottom - 0.5f * density, busRect.right - 1.4f * density, busRect.bottom + wheelH),
-        0.9f * density, 0.9f * density, paint
-    )
+        // Tiny wheels under bus body
+        val wheelW = 2.3f * density
+        val wheelH = 1.9f * density
+        canvas.drawRoundRect(
+            RectF(busLeft + 1.4f * density, busRect.bottom - 0.5f * density, busLeft + 1.4f * density + wheelW, busRect.bottom + wheelH),
+            0.9f * density, 0.9f * density, paint
+        )
+        canvas.drawRoundRect(
+            RectF(busRect.right - 1.4f * density - wheelW, busRect.bottom - 0.5f * density, busRect.right - 1.4f * density, busRect.bottom + wheelH),
+            0.9f * density, 0.9f * density, paint
+        )
 
-    // Windshield cutout
-    paint.color = coreFill
-    canvas.drawRoundRect(
-        RectF(
-            busLeft + 1.8f * density,
-            busTop + 2.1f * density,
-            busRect.right - 1.8f * density,
-            busTop + 7.2f * density
-        ),
-        1.2f * density, 1.2f * density, paint
-    )
+        // Windshield cutout
+        paint.color = coreFill
+        canvas.drawRoundRect(
+            RectF(
+                busLeft + 1.8f * density,
+                busTop + 2.1f * density,
+                busRect.right - 1.8f * density,
+                busTop + 7.2f * density
+            ),
+            1.2f * density, 1.2f * density, paint
+        )
 
-    // Two headlights
-    val lightR = 1.15f * density
-    val lightY = busRect.bottom - 2.3f * density
-    canvas.drawCircle(busLeft + 3.0f * density, lightY, lightR, paint)
-    canvas.drawCircle(busRect.right - 3.0f * density, lightY, lightR, paint)
+        // Two headlights
+        val lightR = 1.15f * density
+        val lightY = busRect.bottom - 2.3f * density
+        canvas.drawCircle(busLeft + 3.0f * density, lightY, lightR, paint)
+        canvas.drawCircle(busRect.right - 3.0f * density, lightY, lightR, paint)
+    }
 
     BitmapDescriptorFactory.fromBitmap(bitmap)
 }.getOrNull()
@@ -1060,6 +1218,8 @@ private fun InteractiveValenciaFallbackMap(
     }
 
     val isMetroBus = selectedService == TransitService.METROBUS
+    val isMetroValencia = selectedService == TransitService.METROVALENCIA
+    val isWideMetroArea = isMetroBus || isMetroValencia
     val mapBg = if (isDark) Color(0xFF171B20) else Color(0xFFF3F1EA)
     val streetMinor = if (isDark) Color(0xFF252A31) else Color(0xFFE4E1D8)
     val streetMajor = if (isDark) Color(0xFF343B44) else Color(0xFFFFFFFF)
@@ -1072,7 +1232,12 @@ private fun InteractiveValenciaFallbackMap(
         else -> Color.White
     }
     val pinStroke = routeAccentColor(isDark, selectedService)
-    val pinSelected = if (isMetroBus) Color(0xFFE0A200) else Color(0xFFD40A2E)
+    val pinSelected = when {
+        isMetroValencia && selectedStop != null -> Color(metroValenciaStopAccentArgb(selectedStop, activeRoute?.line))
+        isMetroValencia -> Color(EmtLineStyle.METROVALENCIA_HUB_ARGB)
+        isMetroBus -> Color(0xFFE0A200)
+        else -> Color(0xFFD40A2E)
+    }
     val pinFavorite = Color(0xFFE68A00)
     val userDotColor = Color(0xFF4C9AFF)
 
@@ -1120,17 +1285,17 @@ private fun InteractiveValenciaFallbackMap(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(isMetroBus) {
+                .pointerInput(isWideMetroArea) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
-                        val minZoom = if (isMetroBus) 0.25f else 0.65f
+                        val minZoom = if (isWideMetroArea) 0.25f else 0.65f
                         val newZoom = (zoom * gestureZoom).coerceIn(minZoom, 6.0f)
                         val pxPerDegLon = (size.width / 0.055f) * newZoom
                         val pxPerDegLat = pxPerDegLon / cos(Math.toRadians(VALENCIA_CENTER_LAT)).toFloat()
                         zoom = newZoom
-                        val minLon = if (isMetroBus) -0.75 else -0.43
-                        val maxLon = if (isMetroBus) -0.15 else -0.31
-                        val minLat = if (isMetroBus) 39.20 else 39.43
-                        val maxLat = if (isMetroBus) 39.72 else 39.51
+                        val minLon = if (isWideMetroArea) -0.75 else -0.43
+                        val maxLon = if (isWideMetroArea) -0.15 else -0.31
+                        val minLat = if (isWideMetroArea) 39.15 else 39.43
+                        val maxLat = if (isWideMetroArea) 39.72 else 39.51
                         centerLon = (centerLon - pan.x / pxPerDegLon).coerceIn(minLon, maxLon)
                         centerLat = (centerLat + pan.y / pxPerDegLat).coerceIn(minLat, maxLat)
                     }
@@ -1223,9 +1388,9 @@ private fun InteractiveValenciaFallbackMap(
                 drawCircle(color = userDotColor, radius = 10f, center = uPt)
             }
 
-            // Active bus route itinerary on fallback map
+            // Active transit route itinerary on fallback map
             if (activeRoute != null && activeRoute.segments.isNotEmpty()) {
-                val routeColor = routeAccentColor(isDark, activeRoute.service)
+                val routeColor = routeAccentColor(isDark, activeRoute.service, activeRoute.line)
                 val casingColor = if (isDark) Color(0xCC0B1021) else Color(0xE6FFFFFF)
                 activeRoute.segments.forEach { seg ->
                     if (seg.size >= 2) {
@@ -1248,7 +1413,7 @@ private fun InteractiveValenciaFallbackMap(
                 }
             }
 
-            // Bus stop markers
+            // Stop markers
             renderStops.forEach { stop ->
                 val isSelected = selectedStop?.stopId == stop.stopId
                 if (isSelected) return@forEach // Draw selected stop on top last
@@ -1257,16 +1422,25 @@ private fun InteractiveValenciaFallbackMap(
                     return@forEach
                 }
                 val radius = if (stop.isFavorite) 11f else 8.5f
+                val stopAccent = if (isMetroValencia) {
+                    Color(metroValenciaStopAccentArgb(stop, activeRoute?.line))
+                } else {
+                    pinStroke
+                }
+                val fillCol = when {
+                    stop.isFavorite -> pinFavorite
+                    isMetroValencia -> stopAccent
+                    else -> pinNormal
+                }
                 drawCircle(
-                    color = if (stop.isFavorite) pinFavorite else pinNormal,
+                    color = fillCol,
                     radius = radius,
                     center = pt
                 )
                 drawCircle(
-                    color = if (stop.isFavorite) {
-                        if (isDark) obsidianSurface else Color.White
-                    } else {
-                        pinStroke.copy(alpha = 0.78f)
+                    color = when {
+                        stop.isFavorite || isMetroValencia -> if (isDark) obsidianSurface else Color.White
+                        else -> stopAccent.copy(alpha = 0.78f)
                     },
                     radius = radius,
                     center = pt,
@@ -1274,7 +1448,7 @@ private fun InteractiveValenciaFallbackMap(
                 )
             }
 
-            // Selected bus stop pin on top
+            // Selected stop pin on top
             if (selectedStop != null) {
                 val sPt = latLonToOffset(selectedStop.latitude, selectedStop.longitude, size.width, size.height)
                 drawCircle(color = pinSelected.copy(alpha = 0.24f), radius = 34f, center = sPt)
@@ -1285,7 +1459,7 @@ private fun InteractiveValenciaFallbackMap(
 
             // Active live buses on fallback map
             if (activeRoute != null && activeRoute.buses.isNotEmpty()) {
-                val busAccent = routeAccentColor(isDark, activeRoute.service)
+                val busAccent = routeAccentColor(isDark, activeRoute.service, activeRoute.line)
                 val busInner = if (isDark) obsidianSurface else Color.White
                 activeRoute.buses.forEach { bus ->
                     val bPt = latLonToOffset(bus.lat, bus.lon, size.width, size.height)

@@ -27,6 +27,8 @@ data class BusAlertEntity(
 
     fun isMetroBus(): Boolean = transitService() == TransitService.METROBUS
 
+    fun isMetroValencia(): Boolean = transitService() == TransitService.METROVALENCIA
+
     fun selectedLines(): List<String> =
         selectedLinesCsv
             .split(",")

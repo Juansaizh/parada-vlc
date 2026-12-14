@@ -53,14 +53,19 @@ fun EmtLineBadge(
     val dark = LocalIsDarkTheme.current
     val clean = EmtLineStyle.normalizeLineCode(line)
     val isMetroBus = service == TransitService.METROBUS
-    val isNightOnly = !isMetroBus && EmtLineStyle.isNightOnlyLine(clean)
-    val hasNightCrescent = !isMetroBus && EmtLineStyle.hasNightCrescent(clean)
+    val isMetroValencia = service == TransitService.METROVALENCIA
+    val isNightOnly = service == TransitService.EMT && EmtLineStyle.isNightOnlyLine(clean)
+    val hasNightCrescent = service == TransitService.EMT && EmtLineStyle.hasNightCrescent(clean)
+    val mvLineColor = if (isMetroValencia) Color(EmtLineStyle.metroValenciaLineColorArgb(clean)) else Color.Unspecified
+    val mvTextColor = if (isMetroValencia) Color(EmtLineStyle.metroValenciaLineTextColorArgb(clean)) else Color.White
     val badgeColor = when {
+        isMetroValencia -> mvLineColor
         isMetroBus -> LineBadgeMetroBusYellow
         isNightOnly -> LineBadgeEmtNight
         else -> LineBadgeEmtRed
     }
     val outlinedAccent = when {
+        isMetroValencia -> mvLineColor
         isMetroBus && dark -> MetroBusAccentDark
         isMetroBus -> MetroBusAccentLight
         !dark -> badgeColor
@@ -79,9 +84,12 @@ fun EmtLineBadge(
         else -> (size.value * 0.58f).sp
     }
 
-    val filledBorder = if (!outlined && isMetroBus && !dark) {
-        BorderStroke(0.8.dp, MetroBusAccentLight.copy(alpha = 0.6f))
-    } else null
+    val filledBorder = when {
+        !outlined && isMetroBus && !dark -> BorderStroke(0.8.dp, MetroBusAccentLight.copy(alpha = 0.6f))
+        !outlined && isMetroValencia && !dark && (clean == "1" || clean == "8" || clean == "10") ->
+            BorderStroke(0.75.dp, Color.Black.copy(alpha = 0.16f))
+        else -> null
+    }
 
     Surface(
         modifier = modifier.size(size),
@@ -136,6 +144,7 @@ fun EmtLineBadge(
                 ),
                 color = when {
                     outlined -> outlinedAccent
+                    isMetroValencia -> mvTextColor
                     isMetroBus -> OnLineBadgeMetroBusYellow
                     else -> Color.White
                 },

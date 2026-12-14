@@ -22,11 +22,16 @@ data class EmtStopEntity(
 
     fun isMetroBus(): Boolean = transitService() == TransitService.METROBUS
 
+    fun isMetroValencia(): Boolean = transitService() == TransitService.METROVALENCIA
+
     fun displayStopCode(): String = when (transitService()) {
         TransitService.EMT -> stopId.toString()
         TransitService.METROBUS -> stopCode.trim()
             .ifBlank { externalStopId.trim() }
             .ifBlank { (stopId - TransitService.METROBUS_STOP_ID_BASE).coerceAtLeast(1).toString() }
+        TransitService.METROVALENCIA -> stopCode.trim()
+            .ifBlank { externalStopId.substringBefore("|").trim() }
+            .ifBlank { (stopId - TransitService.METROVALENCIA_STOP_ID_BASE).coerceAtLeast(1).toString() }
     }
 
     fun hasCustomName(): Boolean = customName.isNotBlank()
@@ -56,6 +61,10 @@ data class EmtStopEntity(
 
     fun effectiveWebUrl(): String {
         if (isMetroBus()) return "https://metgovalencia.com/"
+        if (isMetroValencia()) {
+            val valid = validRealtimeUrlOrBlank()
+            return valid.ifEmpty { "https://www.metrovalencia.es/" }
+        }
         val valid = validRealtimeUrlOrBlank()
         return if (valid.isNotEmpty() && !valid.contains("MapUtilsPetitions", ignoreCase = true)) {
             valid
