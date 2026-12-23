@@ -95,6 +95,8 @@ object NotificationHelper {
             when (service) {
                 TransitService.METROVALENCIA -> "Estación Metrovalencia"
                 TransitService.METROBUS -> "Parada MetroBus"
+                TransitService.ALICANTE_BUS -> "Parada Bus Alicante"
+                TransitService.TRAM_ALICANTE -> "Parada TRAM d'Alacant"
                 TransitService.EMT -> "Parada EMT"
             }
         }
@@ -108,12 +110,14 @@ object NotificationHelper {
             statusError != null -> when (service) {
                 TransitService.METROVALENCIA -> "Sin horario Metrovalencia"
                 TransitService.METROBUS -> "Sin horario MetroBus"
+                TransitService.ALICANTE_BUS -> "Sin conexión Bus Alicante"
+                TransitService.TRAM_ALICANTE -> "Sin horario TRAM d'Alacant"
                 TransitService.EMT -> "Sin conexión con EMT"
             }
             else -> {
                 val tracked = alert.selectedLines()
                 if (tracked.isNotEmpty()) {
-                    val prefix = if (service == TransitService.METROVALENCIA) "L" else "Bus "
+                    val prefix = if (service.isRail) "L" else "Bus "
                     "$prefix${tracked.joinToString(", ")} · Sin próximas llegadas"
                 } else {
                     "Sin próximas llegadas"

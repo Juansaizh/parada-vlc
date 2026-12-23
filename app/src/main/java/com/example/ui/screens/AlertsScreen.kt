@@ -82,8 +82,12 @@ import com.example.R
 import com.example.background.AlertScheduler
 import com.example.data.local.BusAlertEntity
 import com.example.ui.components.EmtLineBadge
+import com.example.ui.theme.AlicanteBusAccentDark
+import com.example.ui.theme.AlicanteBusAccentLight
+import com.example.ui.theme.LineBadgeAlicanteBusBlue
 import com.example.ui.theme.LineBadgeMetroBusYellow
 import com.example.ui.theme.LineBadgeMetroValenciaHub
+import com.example.ui.theme.LineBadgeTramAlicanteHub
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MetroBusAccentDark
 import com.example.ui.theme.MetroValenciaBrandDark
@@ -94,6 +98,8 @@ import com.example.ui.theme.OnSwipeDeleteLight
 import com.example.ui.theme.SwipeDeleteContainerDark
 import com.example.ui.theme.SwipeDeleteContainerLight
 import com.example.ui.theme.TabularClockLargeStyle
+import com.example.ui.theme.TramAlicanteBrandDark
+import com.example.ui.theme.TramAlicanteBrandLight
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -638,6 +644,30 @@ private fun BusRoutineCard(
                             text = "Metro",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                } else if (alert.isAlicanteBus()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = LineBadgeAlicanteBusBlue.copy(alpha = if (isDark) 0.26f else 0.16f)
+                    ) {
+                        Text(
+                            text = "Bus ALC",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isDark) AlicanteBusAccentDark else AlicanteBusAccentLight,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                } else if (alert.isTramAlicante()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = LineBadgeTramAlicanteHub.copy(alpha = if (isDark) 0.28f else 0.16f)
+                    ) {
+                        Text(
+                            text = "TRAM",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }

@@ -23,6 +23,8 @@ object EmtLineStyle {
     const val EMT_URGENT_GREEN_ARGB: Int = 0xFF008F5A.toInt()
     const val EMT_URGENT_GREEN_DARK_ARGB: Int = 0xFF34D399.toInt()
     const val METROVALENCIA_HUB_ARGB: Int = 0xFF068E63.toInt()
+    const val ALICANTE_BUS_BLUE_ARGB: Int = 0xFF0066B3.toInt()
+    const val TRAM_ALICANTE_HUB_ARGB: Int = 0xFFE04F16.toInt()
 
     // Official Metrovalencia (FGV) line colors (L1–L10)
     private val METROVALENCIA_LINE_COLORS: Map<String, Pair<Int, Int>> = mapOf(
@@ -36,6 +38,16 @@ object EmtLineStyle {
         "8" to (0xFF52BACC.toInt() to 0xFF07242A.toInt()),   // Cyan (Tram)
         "9" to (0xFFA16E42.toInt() to Color.WHITE),          // Brown
         "10" to (0xFFB3CB6D.toInt() to 0xFF1B2407.toInt())   // Light Green (Tram)
+    )
+
+    // Official TRAM d'Alacant (FGV) line colors (L1, L2, L3, L4, L5, L9)
+    private val TRAM_ALICANTE_LINE_COLORS: Map<String, Pair<Int, Int>> = mapOf(
+        "1" to (0xFFE2001A.toInt() to Color.WHITE),          // Red (Luceros - Benidorm)
+        "2" to (0xFF009036.toInt() to Color.WHITE),          // Green (Luceros - Sant Vicent)
+        "3" to (0xFFF2B705.toInt() to 0xFF1C1604.toInt()),   // Yellow (Luceros - El Campello)
+        "4" to (0xFF7B3FA0.toInt() to Color.WHITE),          // Purple (Luceros - Plaza La Coruña)
+        "5" to (0xFF1B4B9B.toInt() to Color.WHITE),          // Navy Blue (Porta del Mar - Plaza La Coruña)
+        "9" to (0xFF6B7280.toInt() to Color.WHITE)           // Slate Grey (Benidorm - Dénia)
     )
 
     // Official EMT València daytime lines that also run the night network ("red nocturna"),
@@ -71,6 +83,16 @@ object EmtLineStyle {
         return METROVALENCIA_LINE_COLORS[clean]?.second ?: Color.WHITE
     }
 
+    fun tramAlicanteLineColorArgb(line: String): Int {
+        val clean = normalizeLineCode(line)
+        return TRAM_ALICANTE_LINE_COLORS[clean]?.first ?: TRAM_ALICANTE_HUB_ARGB
+    }
+
+    fun tramAlicanteLineTextColorArgb(line: String): Int {
+        val clean = normalizeLineCode(line)
+        return TRAM_ALICANTE_LINE_COLORS[clean]?.second ?: Color.WHITE
+    }
+
     fun isNightOnlyLine(line: String): Boolean =
         normalizeLineCode(line).startsWith("N")
 
@@ -92,6 +114,8 @@ object EmtLineStyle {
         val clean = normalizeLineCode(line)
         val isMetroBus = service == TransitService.METROBUS
         val isMetroValencia = service == TransitService.METROVALENCIA
+        val isAlicanteBus = service == TransitService.ALICANTE_BUS
+        val isTramAlicante = service == TransitService.TRAM_ALICANTE
         val nightOnly = service == TransitService.EMT && isNightOnlyLine(clean)
         val nightCrescent = service == TransitService.EMT && hasNightCrescent(clean)
 
@@ -114,6 +138,14 @@ object EmtLineStyle {
         when {
             isMetroValencia -> {
                 bgPaint.color = metroValenciaLineColorArgb(clean)
+                canvas.drawCircle(cx, cy, radius, bgPaint)
+            }
+            isTramAlicante -> {
+                bgPaint.color = tramAlicanteLineColorArgb(clean)
+                canvas.drawCircle(cx, cy, radius, bgPaint)
+            }
+            isAlicanteBus -> {
+                bgPaint.color = ALICANTE_BUS_BLUE_ARGB
                 canvas.drawCircle(cx, cy, radius, bgPaint)
             }
             isMetroBus -> {
@@ -152,6 +184,7 @@ object EmtLineStyle {
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             color = when {
                 isMetroValencia -> metroValenciaLineTextColorArgb(clean)
+                isTramAlicante -> tramAlicanteLineTextColorArgb(clean)
                 isMetroBus -> METROBUS_INK_ARGB
                 else -> Color.WHITE
             }
@@ -212,6 +245,8 @@ object EmtLineStyle {
         val clean = normalizeLineCode(line)
         val isMetroBus = service == TransitService.METROBUS
         val isMetroValencia = service == TransitService.METROVALENCIA
+        val isAlicanteBus = service == TransitService.ALICANTE_BUS
+        val isTramAlicante = service == TransitService.TRAM_ALICANTE
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -220,6 +255,8 @@ object EmtLineStyle {
         val activeColor = when {
             isFinalStretch -> if (isDarkSurface) 0xFF10B981.toInt() else 0xFF009B63.toInt()
             isMetroValencia -> metroValenciaLineColorArgb(clean)
+            isTramAlicante -> tramAlicanteLineColorArgb(clean)
+            isAlicanteBus -> ALICANTE_BUS_BLUE_ARGB
             isMetroBus -> METROBUS_YELLOW_ARGB
             isNightOnlyLine(clean) -> EMT_NIGHT_BLUE_ARGB
             else -> EMT_RED_ARGB
@@ -227,6 +264,7 @@ object EmtLineStyle {
         val badgeTextColor = when {
             isFinalStretch -> Color.WHITE
             isMetroValencia -> metroValenciaLineTextColorArgb(clean)
+            isTramAlicante -> tramAlicanteLineTextColorArgb(clean)
             isMetroBus -> METROBUS_INK_ARGB
             else -> Color.WHITE
         }

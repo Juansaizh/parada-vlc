@@ -74,6 +74,12 @@ val MetroBusAccentDark = Color(0xFFF5C418)
 val MetroValenciaBrandLight = Color(0xFF007B63)
 val MetroValenciaBrandDark = Color(0xFF2CC49B)
 val LineBadgeMetroValenciaHub = Color(0xFF068E63)
+val LineBadgeAlicanteBusBlue = Color(0xFF0066B3)
+val AlicanteBusAccentLight = Color(0xFF0066B3)
+val AlicanteBusAccentDark = Color(0xFF5CAEFF)
+val LineBadgeTramAlicanteHub = Color(0xFFE04F16)
+val TramAlicanteBrandLight = Color(0xFFD14510)
+val TramAlicanteBrandDark = Color(0xFFFF8A5B)
 
 // Google Clock M3 Expressive swipe-to-delete pill & floating snackbar tokens
 val SwipeDeleteContainerDark = Color(0xFFFA6E66)

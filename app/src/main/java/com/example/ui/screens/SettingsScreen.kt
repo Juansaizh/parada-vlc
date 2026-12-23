@@ -73,6 +73,8 @@ fun SettingsScreen(
     emtStopCount: Int,
     metroBusStopCount: Int,
     metroValenciaStopCount: Int,
+    alicanteBusStopCount: Int,
+    tramAlicanteStopCount: Int,
     isSyncingCatalog: Boolean,
     canScheduleExactAlarms: Boolean,
     onToggleDynamicColor: (Boolean) -> Unit,
@@ -329,24 +331,29 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-                        val latestSync = maxOf(
+                        val latestSync = listOf(
                             preferences.lastCatalogSyncEpoch,
                             preferences.lastMetroBusSyncEpoch,
-                            preferences.lastMetroValenciaSyncEpoch
-                        )
+                            preferences.lastMetroValenciaSyncEpoch,
+                            preferences.lastAlicanteBusSyncEpoch,
+                            preferences.lastTramAlicanteSyncEpoch
+                        ).max()
                         val lastSyncText = if (latestSync > 0L) {
                             "Última sincronización: ${fmt.format(Date(latestSync))}"
                         } else {
-                            "Pendiente de sincronización con Open Data València, ATMV y FGV"
+                            "Pendiente de sincronización con València y Alicante"
                         }
-                        val stopsSummary = buildString {
-                            append("$emtStopCount EMT")
-                            if (metroBusStopCount > 0) append(" · $metroBusStopCount MetroBus")
-                            if (metroValenciaStopCount > 0) append(" · $metroValenciaStopCount Metro")
-                            if (metroBusStopCount == 0 && metroValenciaStopCount == 0) {
-                                append(" · MetroBus y Metro listos para descargar")
+                        val stopsSummary = buildList {
+                            if (emtStopCount > 0) add("$emtStopCount EMT")
+                            if (metroBusStopCount > 0) add("$metroBusStopCount MetroBus")
+                            if (metroValenciaStopCount > 0) add("$metroValenciaStopCount Metro")
+                            if (alicanteBusStopCount > 0) add("$alicanteBusStopCount Bus ALC")
+                            if (tramAlicanteStopCount > 0) add("$tramAlicanteStopCount TRAM")
+                        }.let { parts ->
+                            if (parts.isEmpty()) {
+                                "Catálogos de València y Alicante listos para descargar"
                             } else {
-                                append(" en caché")
+                                "${parts.joinToString(" · ")} en caché"
                             }
                         }
 

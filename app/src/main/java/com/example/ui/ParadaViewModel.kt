@@ -12,6 +12,7 @@ import com.example.background.LiveWindowMonitorService
 import com.example.data.local.BusAlertEntity
 import com.example.data.local.EmtStopEntity
 import com.example.data.local.ThemeMode
+import com.example.data.local.TransitCity
 import com.example.data.local.TransitService
 import com.example.data.local.UserPreferences
 import com.example.data.remote.ArrivalFetchResult
@@ -60,6 +61,7 @@ data class ActiveRouteUiState(
 )
 
 data class MapScreenUiState(
+    val activeCity: TransitCity = TransitCity.VALENCIA,
     val selectedService: TransitService = TransitService.EMT,
     val searchQuery: String = "",
     val showFavoritesOnly: Boolean = false,
@@ -137,12 +139,17 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
 
     private var activeRouteJob: Job? = null
     private var metroValenciaPrefetchJob: Job? = null
+    private var tramAlicantePrefetchJob: Job? = null
+    private var serviceSyncJob: Job? = null
+    private val lastServiceByCity = mutableMapOf<TransitCity, TransitService>()
 
     init {
         viewModelScope.launch {
             val savedService = prefsRepo.getCurrentPreferences().selectedService
+            lastServiceByCity[savedService.city] = savedService
             _mapState.update {
                 it.copy(
+                    activeCity = savedService.city,
                     selectedService = savedService,
                     isSyncingCatalog = true
                 )
@@ -151,6 +158,8 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
             val secondaryStatus = when (savedService) {
                 TransitService.METROBUS -> transitRepo.ensureMetroBusSyncedIfNeeded()
                 TransitService.METROVALENCIA -> transitRepo.ensureMetroValenciaSyncedIfNeeded()
+                TransitService.ALICANTE_BUS -> transitRepo.ensureAlicanteBusSyncedIfNeeded()
+                TransitService.TRAM_ALICANTE -> transitRepo.ensureTramAlicanteSyncedIfNeeded()
                 TransitService.EMT -> null
             }
             _mapState.update {
@@ -159,8 +168,10 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
                     syncError = secondaryStatus?.errorMessage ?: emtStatus.errorMessage
                 )
             }
-            if (savedService == TransitService.METROVALENCIA) {
-                launchMetroValenciaPrefetch()
+            when (savedService) {
+                TransitService.METROVALENCIA -> launchMetroValenciaPrefetch()
+                TransitService.TRAM_ALICANTE -> launchTramAlicantePrefetch()
+                else -> Unit
             }
             alertRepo.rescheduleAllEnabled()
         }
@@ -170,43 +181,72 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
         metroValenciaPrefetchJob?.cancel()
         metroValenciaPrefetchJob = viewModelScope.launch {
             val state = _mapState.value
-            val anchorLat = state.userLatitude ?: state.cameraLatitude ?: 39.4699
-            val anchorLon = state.userLongitude ?: state.cameraLongitude ?: -0.3763
+            val anchorLat = state.cameraLatitude ?: state.userLatitude ?: TransitCity.VALENCIA.centerLat
+            val anchorLon = state.cameraLongitude ?: state.userLongitude ?: TransitCity.VALENCIA.centerLon
             transitRepo.prefetchMetroValenciaData(anchorLat, anchorLon)
         }
     }
 
+    private fun launchTramAlicantePrefetch() {
+        tramAlicantePrefetchJob?.cancel()
+        tramAlicantePrefetchJob = viewModelScope.launch {
+            val state = _mapState.value
+            val anchorLat = state.cameraLatitude ?: state.userLatitude ?: TransitCity.ALICANTE.centerLat
+            val anchorLon = state.cameraLongitude ?: state.userLongitude ?: TransitCity.ALICANTE.centerLon
+            transitRepo.prefetchTramAlicanteData(anchorLat, anchorLon)
+        }
+    }
+
     fun selectTransitService(service: TransitService) {
-        if (_mapState.value.selectedService == service) return
+        if (_mapState.value.selectedService == service && _mapState.value.activeCity == service.city) return
+        applyServiceSelection(service = service, announceNetworkSync = true)
+    }
+
+    private fun applyServiceSelection(
+        service: TransitService,
+        announceNetworkSync: Boolean
+    ) {
+        lastServiceByCity[service.city] = service
         activeRouteJob?.cancel()
         activeRouteJob = null
         if (service != TransitService.METROVALENCIA) {
             metroValenciaPrefetchJob?.cancel()
             metroValenciaPrefetchJob = null
         }
-        _mapState.update {
-            it.copy(
+        if (service != TransitService.TRAM_ALICANTE) {
+            tramAlicantePrefetchJob?.cancel()
+            tramAlicantePrefetchJob = null
+        }
+        _mapState.update { state ->
+            val keepStop = state.selectedStop?.transitService() == service
+            state.copy(
+                activeCity = service.city,
                 selectedService = service,
-                selectedStop = null,
-                arrivalsState = StopArrivalsUiState.Idle,
+                selectedStop = if (keepStop) state.selectedStop else null,
+                arrivalsState = if (keepStop) state.arrivalsState else StopArrivalsUiState.Idle,
                 activeRoute = null,
                 searchQuery = "",
                 syncError = null
             )
         }
-        viewModelScope.launch {
+        serviceSyncJob?.cancel()
+        serviceSyncJob = viewModelScope.launch {
             prefsRepo.setSelectedService(service)
             when (service) {
-                TransitService.METROBUS -> {
-                    _mapState.update { it.copy(isSyncingCatalog = true, syncError = null) }
-                    val status = transitRepo.ensureMetroBusSyncedIfNeeded()
-                    _mapState.update {
-                        it.copy(
-                            isSyncingCatalog = false,
-                            syncError = status.errorMessage
-                        )
+                TransitService.EMT -> {
+                    val hasStops = allStops.value.any { it.transitService() == TransitService.EMT }
+                    if (!hasStops) {
+                        _mapState.update { it.copy(isSyncingCatalog = true, syncError = null) }
+                        val status = transitRepo.ensureSeededAndSyncIfNeeded()
+                        _mapState.update { it.copy(isSyncingCatalog = false, syncError = status.errorMessage) }
                     }
-                    if (status.fromNetwork) {
+                }
+                TransitService.METROBUS -> {
+                    val hasExisting = allStops.value.any { it.isMetroBus() }
+                    _mapState.update { it.copy(isSyncingCatalog = !hasExisting, syncError = null) }
+                    val status = transitRepo.ensureMetroBusSyncedIfNeeded()
+                    _mapState.update { it.copy(isSyncingCatalog = false, syncError = status.errorMessage) }
+                    if (announceNetworkSync && status.fromNetwork) {
                         emitSnackbar("MetroBus listo: ${status.syncedCount} paradas (horario oficial)")
                     } else if (status.errorMessage != null && status.syncedCount == 0) {
                         emitSnackbar(status.errorMessage)
@@ -215,19 +255,15 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
                 TransitService.METROVALENCIA -> {
                     val hasExistingStations = allStops.value.any { it.isMetroValencia() }
                     if (hasExistingStations) {
-                        // Start pre-warming FGV metadata & nearby/favorite station departures immediately
                         launchMetroValenciaPrefetch()
                     }
                     _mapState.update { it.copy(isSyncingCatalog = !hasExistingStations, syncError = null) }
                     val status = transitRepo.ensureMetroValenciaSyncedIfNeeded()
-                    _mapState.update {
-                        it.copy(
-                            isSyncingCatalog = false,
-                            syncError = status.errorMessage
-                        )
-                    }
+                    _mapState.update { it.copy(isSyncingCatalog = false, syncError = status.errorMessage) }
                     if (status.fromNetwork) {
-                        emitSnackbar("Metrovalencia listo: ${status.syncedCount} estaciones")
+                        if (announceNetworkSync) {
+                            emitSnackbar("Metrovalencia listo: ${status.syncedCount} estaciones")
+                        }
                         launchMetroValenciaPrefetch()
                     } else if (status.errorMessage != null && status.syncedCount == 0) {
                         emitSnackbar(status.errorMessage)
@@ -235,7 +271,36 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
                         launchMetroValenciaPrefetch()
                     }
                 }
-                TransitService.EMT -> Unit
+                TransitService.ALICANTE_BUS -> {
+                    val hasExisting = allStops.value.any { it.isAlicanteBus() }
+                    _mapState.update { it.copy(isSyncingCatalog = !hasExisting, syncError = null) }
+                    val status = transitRepo.ensureAlicanteBusSyncedIfNeeded()
+                    _mapState.update { it.copy(isSyncingCatalog = false, syncError = status.errorMessage) }
+                    if (announceNetworkSync && status.fromNetwork) {
+                        emitSnackbar("Bus Alicante listo: ${status.syncedCount} paradas")
+                    } else if (status.errorMessage != null && status.syncedCount == 0) {
+                        emitSnackbar(status.errorMessage)
+                    }
+                }
+                TransitService.TRAM_ALICANTE -> {
+                    val hasExisting = allStops.value.any { it.isTramAlicante() }
+                    if (hasExisting) {
+                        launchTramAlicantePrefetch()
+                    }
+                    _mapState.update { it.copy(isSyncingCatalog = !hasExisting, syncError = null) }
+                    val status = transitRepo.ensureTramAlicanteSyncedIfNeeded()
+                    _mapState.update { it.copy(isSyncingCatalog = false, syncError = status.errorMessage) }
+                    if (status.fromNetwork) {
+                        if (announceNetworkSync) {
+                            emitSnackbar("TRAM d'Alacant listo: ${status.syncedCount} paradas")
+                        }
+                        launchTramAlicantePrefetch()
+                    } else if (status.errorMessage != null && status.syncedCount == 0) {
+                        emitSnackbar(status.errorMessage)
+                    } else if (!hasExisting) {
+                        launchTramAlicantePrefetch()
+                    }
+                }
             }
         }
     }
@@ -246,16 +311,24 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
             val emtStatus = transitRepo.syncCatalogFromOpenData()
             val metroBusStatus = transitRepo.syncMetroBusCatalog(forceDownload = true)
             val metroValStatus = transitRepo.syncMetroValenciaCatalog(forceDownload = true)
+            val alicanteBusStatus = transitRepo.syncAlicanteBusCatalog(forceDownload = true)
+            val tramAlicanteStatus = transitRepo.syncTramAlicanteCatalog(forceDownload = true)
             _mapState.update {
                 it.copy(
                     isSyncingCatalog = false,
-                    syncError = emtStatus.errorMessage ?: metroBusStatus.errorMessage ?: metroValStatus.errorMessage
+                    syncError = emtStatus.errorMessage
+                        ?: metroBusStatus.errorMessage
+                        ?: metroValStatus.errorMessage
+                        ?: alicanteBusStatus.errorMessage
+                        ?: tramAlicanteStatus.errorMessage
                 )
             }
             val syncedParts = buildList {
                 if (emtStatus.fromNetwork) add("${emtStatus.syncedCount} EMT")
                 if (metroBusStatus.fromNetwork) add("${metroBusStatus.syncedCount} MetroBus")
                 if (metroValStatus.fromNetwork) add("${metroValStatus.syncedCount} Metro")
+                if (alicanteBusStatus.fromNetwork) add("${alicanteBusStatus.syncedCount} Bus ALC")
+                if (tramAlicanteStatus.fromNetwork) add("${tramAlicanteStatus.syncedCount} TRAM")
             }
             if (syncedParts.isNotEmpty()) {
                 emitSnackbar("Actualizado: ${syncedParts.joinToString(" · ")}")
@@ -264,6 +337,8 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
                     emtStatus.errorMessage
                         ?: metroBusStatus.errorMessage
                         ?: metroValStatus.errorMessage
+                        ?: alicanteBusStatus.errorMessage
+                        ?: tramAlicanteStatus.errorMessage
                         ?: "No se pudieron actualizar los catálogos"
                 )
             }
@@ -296,22 +371,37 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateUserLocation(location: Location?) {
         if (location != null) {
+            val prev = _mapState.value
             _mapState.update {
                 it.copy(
                     userLatitude = location.latitude,
                     userLongitude = location.longitude
                 )
             }
+            if (!prev.hasAutoCenteredOnUser && prev.cameraLatitude == null) {
+                val nearestCity = TransitCity.nearestTo(location.latitude, location.longitude)
+                if (nearestCity != _mapState.value.activeCity) {
+                    val targetService = lastServiceByCity[nearestCity] ?: nearestCity.defaultService
+                    applyServiceSelection(service = targetService, announceNetworkSync = false)
+                }
+            }
         }
     }
 
     fun updateCameraPosition(latitude: Double, longitude: Double, zoom: Float) {
+        val nearestCity = TransitCity.nearestTo(latitude, longitude)
+        val currentState = _mapState.value
         _mapState.update {
             it.copy(
                 cameraLatitude = latitude,
                 cameraLongitude = longitude,
-                cameraZoom = zoom
+                cameraZoom = zoom,
+                activeCity = nearestCity
             )
+        }
+        if (nearestCity != currentState.activeCity || currentState.selectedService.city != nearestCity) {
+            val targetService = lastServiceByCity[nearestCity] ?: nearestCity.defaultService
+            applyServiceSelection(service = targetService, announceNetworkSync = false)
         }
     }
 
@@ -346,10 +436,10 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
             activeRouteJob?.cancel()
             activeRouteJob = null
         }
-        val preloaded = if (stop.isMetroValencia()) {
-            transitRepo.getPreloadedMetroValenciaArrivals(stop.stopId)
-        } else {
-            null
+        val preloaded = when {
+            stop.isMetroValencia() -> transitRepo.getPreloadedMetroValenciaArrivals(stop.stopId)
+            stop.isTramAlicante() -> transitRepo.getPreloadedTramAlicanteArrivals(stop.stopId)
+            else -> null
         }
         _mapState.update { state ->
             val updatedRoute = when {
@@ -392,11 +482,13 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
                 ?: transitRepo.lookupStopById(stopId)
             if (stop != null) {
                 val targetService = stop.transitService()
+                lastServiceByCity[targetService.city] = targetService
                 if (_mapState.value.selectedService != targetService) {
                     prefsRepo.setSelectedService(targetService)
                 }
                 _mapState.update {
                     it.copy(
+                        activeCity = targetService.city,
                         selectedService = targetService,
                         isListMode = false,
                         cameraLatitude = stop.latitude,
@@ -874,17 +966,19 @@ class ParadaViewModel(application: Application) : AndroidViewModel(application) 
                         val first = filtered.firstOrNull()
                         if (first != null) {
                             val eta = if (first.isArrivingNow) "Llegando" else "en ${first.minutesRemaining} min"
-                            val prefix = if (alert.isMetroValencia()) "L${first.line}" else "Bus ${first.line}"
+                            val prefix = if (alert.isRailService()) "L${first.line}" else "Bus ${first.line}"
                             "$prefix · ${first.estimatedClockTime} ($eta)"
                         } else {
-                            if (alert.isMetroValencia()) "Sin trenes próximos para esta línea"
+                            if (alert.isRailService()) "Sin trenes próximos para esta línea"
                             else "Sin buses próximos para esta línea"
                         }
                     }
-                    is ArrivalFetchResult.Empty -> if (alert.isMetroValencia()) "Sin trenes próximos ahora" else "Sin buses próximos ahora"
+                    is ArrivalFetchResult.Empty -> if (alert.isRailService()) "Sin trenes próximos ahora" else "Sin buses próximos ahora"
                     is ArrivalFetchResult.Error -> when (alert.transitService()) {
                         TransitService.METROBUS -> "Sin horario MetroBus"
                         TransitService.METROVALENCIA -> "Sin horario Metrovalencia"
+                        TransitService.ALICANTE_BUS -> "Sin conexión Bus Alicante"
+                        TransitService.TRAM_ALICANTE -> "Sin horario TRAM d'Alacant"
                         TransitService.EMT -> "Sin conexión EMT"
                     }
                 }

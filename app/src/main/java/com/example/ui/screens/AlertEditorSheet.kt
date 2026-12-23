@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.Tram
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -93,9 +94,13 @@ import com.example.data.local.TransitService
 import com.example.ui.AlertEditorState
 import com.example.ui.components.EmtLineBadge
 import com.example.ui.components.WeekdayPillRow
+import com.example.ui.theme.AlicanteBusAccentDark
+import com.example.ui.theme.AlicanteBusAccentLight
+import com.example.ui.theme.LineBadgeAlicanteBusBlue
 import com.example.ui.theme.LineBadgeEmtRed
 import com.example.ui.theme.LineBadgeMetroBusYellow
 import com.example.ui.theme.LineBadgeMetroValenciaHub
+import com.example.ui.theme.LineBadgeTramAlicanteHub
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MetroBusAccentDark
 import com.example.ui.theme.MetroBusAccentLight
@@ -103,6 +108,8 @@ import com.example.ui.theme.MetroValenciaBrandDark
 import com.example.ui.theme.MetroValenciaBrandLight
 import com.example.ui.theme.OnLineBadgeMetroBusYellow
 import com.example.ui.theme.TabularClockLargeStyle
+import com.example.ui.theme.TramAlicanteBrandDark
+import com.example.ui.theme.TramAlicanteBrandLight
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -488,19 +495,23 @@ fun AlertEditorSheet(
                         val chosenServiceLabel = when (chosenService) {
                             TransitService.METROVALENCIA -> "Metrovalencia"
                             TransitService.METROBUS -> "MetroBus"
+                            TransitService.ALICANTE_BUS -> "Bus Alicante"
+                            TransitService.TRAM_ALICANTE -> "TRAM d'Alacant"
                             TransitService.EMT -> "EMT"
                         }
-                        val chosenIcon = if (chosenService == TransitService.METROVALENCIA) {
-                            Icons.Outlined.DirectionsSubway
-                        } else {
-                            Icons.Outlined.DirectionsBus
+                        val chosenIcon = when (chosenService) {
+                            TransitService.METROVALENCIA -> Icons.Outlined.DirectionsSubway
+                            TransitService.TRAM_ALICANTE -> Icons.Outlined.Tram
+                            else -> Icons.Outlined.DirectionsBus
                         }
                         val chosenTint = when (chosenService) {
                             TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
                             TransitService.METROBUS -> if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                            TransitService.ALICANTE_BUS -> if (isDark) AlicanteBusAccentDark else AlicanteBusAccentLight
+                            TransitService.TRAM_ALICANTE -> if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight
                             TransitService.EMT -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                        val stopNoun = if (chosenService == TransitService.METROVALENCIA) "Estación" else "Parada"
+                        val stopNoun = if (chosenService.isRail) "Estación" else "Parada"
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -568,7 +579,7 @@ fun AlertEditorSheet(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
-                                    text = "Parada (EMT, MetroBus o Metro)",
+                                    text = "Parada o estación",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -618,11 +629,15 @@ fun AlertEditorSheet(
                                         val badgeBg = when (service) {
                                             TransitService.METROVALENCIA -> LineBadgeMetroValenciaHub
                                             TransitService.METROBUS -> LineBadgeMetroBusYellow
+                                            TransitService.ALICANTE_BUS -> LineBadgeAlicanteBusBlue
+                                            TransitService.TRAM_ALICANTE -> LineBadgeTramAlicanteHub
                                             TransitService.EMT -> LineBadgeEmtRed
                                         }
                                         val badgeLabel = when (service) {
                                             TransitService.METROVALENCIA -> "MV"
                                             TransitService.METROBUS -> "MB"
+                                            TransitService.ALICANTE_BUS -> "ALC"
+                                            TransitService.TRAM_ALICANTE -> "TRAM"
                                             TransitService.EMT -> "EMT"
                                         }
                                         val badgeFg = if (service == TransitService.METROBUS) {
@@ -633,6 +648,8 @@ fun AlertEditorSheet(
                                         val codeTint = when (service) {
                                             TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
                                             TransitService.METROBUS -> if (isDark) MetroBusAccentDark else MetroBusAccentLight
+                                            TransitService.ALICANTE_BUS -> if (isDark) AlicanteBusAccentDark else AlicanteBusAccentLight
+                                            TransitService.TRAM_ALICANTE -> if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight
                                             TransitService.EMT -> MaterialTheme.colorScheme.primary
                                         }
                                         Row(

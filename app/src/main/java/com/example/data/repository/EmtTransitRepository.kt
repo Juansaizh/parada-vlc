@@ -4,6 +4,7 @@ import com.example.data.local.EmtStopDao
 import com.example.data.local.EmtStopEntity
 import com.example.data.local.TransitService
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.remote.AlicanteBusClient
 import com.example.data.remote.ArrivalFetchResult
 import com.example.data.remote.EmtRealtimeClient
 import com.example.data.remote.EmtRouteClient
@@ -12,6 +13,7 @@ import com.example.data.remote.MetroBusGtfsClient
 import com.example.data.remote.MetroValenciaClient
 import com.example.data.remote.OpenDataValenciaApi
 import com.example.data.remote.RoutePoint
+import com.example.data.remote.TramAlicanteClient
 import com.example.data.remote.ValenciaSeedStops
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +39,8 @@ class EmtTransitRepository(
     private val routeClient: EmtRouteClient,
     private val metroBusClient: MetroBusGtfsClient,
     private val metroValenciaClient: MetroValenciaClient,
+    private val alicanteBusClient: AlicanteBusClient,
+    private val tramAlicanteClient: TramAlicanteClient,
     private val prefsRepo: UserPreferencesRepository
 ) {
     val allStopsFlow: Flow<List<EmtStopEntity>> = stopDao.observeAllStops()
@@ -134,6 +138,84 @@ class EmtTransitRepository(
                     syncedCount = stopDao.countStopsByService(TransitService.METROVALENCIA.code),
                     fromNetwork = false,
                     errorMessage = err.localizedMessage ?: "No se pudo sincronizar el catálogo de Metrovalencia (FGV)"
+                )
+            }
+        )
+    }
+
+    suspend fun ensureAlicanteBusSyncedIfNeeded(): CatalogSyncStatus = withContext(Dispatchers.IO) {
+        val existingCount = stopDao.countStopsByService(TransitService.ALICANTE_BUS.code)
+        val prefs = prefsRepo.getCurrentPreferences()
+        val staleThresholdMs = 3L * 24L * 60L * 60L * 1000L
+        val isStale = (System.currentTimeMillis() - prefs.lastAlicanteBusSyncEpoch) > staleThresholdMs
+        val needsSync = existingCount == 0 || isStale
+
+        if (needsSync) {
+            syncAlicanteBusCatalog(forceDownload = existingCount == 0 || isStale)
+        } else {
+            CatalogSyncStatus(syncedCount = existingCount, fromNetwork = false)
+        }
+    }
+
+    suspend fun syncAlicanteBusCatalog(forceDownload: Boolean = true): CatalogSyncStatus = withContext(Dispatchers.IO) {
+        val favoriteIds = stopDao.getFavoriteStopIdsByService(TransitService.ALICANTE_BUS.code).toSet()
+        val customNamesById = stopDao.getCustomNamedStopsByService(TransitService.ALICANTE_BUS.code)
+            .associate { it.stopId to it.customName }
+        val result = alicanteBusClient.downloadAndParseStops(
+            favoriteIds = favoriteIds,
+            customNamesById = customNamesById,
+            forceDownload = forceDownload
+        )
+        result.fold(
+            onSuccess = { stops ->
+                stopDao.upsertAll(stops)
+                prefsRepo.setLastAlicanteBusSyncEpoch(System.currentTimeMillis())
+                CatalogSyncStatus(syncedCount = stops.size, fromNetwork = true)
+            },
+            onFailure = { err ->
+                CatalogSyncStatus(
+                    syncedCount = stopDao.countStopsByService(TransitService.ALICANTE_BUS.code),
+                    fromNetwork = false,
+                    errorMessage = err.localizedMessage ?: "No se pudo sincronizar el catálogo de Bus Alicante"
+                )
+            }
+        )
+    }
+
+    suspend fun ensureTramAlicanteSyncedIfNeeded(): CatalogSyncStatus = withContext(Dispatchers.IO) {
+        val existingCount = stopDao.countStopsByService(TransitService.TRAM_ALICANTE.code)
+        val prefs = prefsRepo.getCurrentPreferences()
+        val staleThresholdMs = 3L * 24L * 60L * 60L * 1000L
+        val isStale = (System.currentTimeMillis() - prefs.lastTramAlicanteSyncEpoch) > staleThresholdMs
+        val needsSync = existingCount == 0 || isStale
+
+        if (needsSync) {
+            syncTramAlicanteCatalog(forceDownload = existingCount == 0 || isStale)
+        } else {
+            CatalogSyncStatus(syncedCount = existingCount, fromNetwork = false)
+        }
+    }
+
+    suspend fun syncTramAlicanteCatalog(forceDownload: Boolean = true): CatalogSyncStatus = withContext(Dispatchers.IO) {
+        val favoriteIds = stopDao.getFavoriteStopIdsByService(TransitService.TRAM_ALICANTE.code).toSet()
+        val customNamesById = stopDao.getCustomNamedStopsByService(TransitService.TRAM_ALICANTE.code)
+            .associate { it.stopId to it.customName }
+        val result = tramAlicanteClient.downloadAndParseStops(
+            favoriteIds = favoriteIds,
+            customNamesById = customNamesById,
+            forceDownload = forceDownload
+        )
+        result.fold(
+            onSuccess = { stops ->
+                stopDao.upsertAll(stops)
+                prefsRepo.setLastTramAlicanteSyncEpoch(System.currentTimeMillis())
+                CatalogSyncStatus(syncedCount = stops.size, fromNetwork = true)
+            },
+            onFailure = { err ->
+                CatalogSyncStatus(
+                    syncedCount = stopDao.countStopsByService(TransitService.TRAM_ALICANTE.code),
+                    fromNetwork = false,
+                    errorMessage = err.localizedMessage ?: "No se pudo sincronizar el catálogo de TRAM d'Alacant"
                 )
             }
         )
@@ -333,6 +415,12 @@ class EmtTransitRepository(
         if (cachedStop?.isMetroValencia() == true) {
             return metroValenciaClient.fetchArrivals(cachedStop)
         }
+        if (cachedStop?.isAlicanteBus() == true) {
+            return alicanteBusClient.fetchArrivals(cachedStop)
+        }
+        if (cachedStop?.isTramAlicante() == true) {
+            return tramAlicanteClient.fetchArrivals(cachedStop)
+        }
         val storedUrl = proximasLlegadasUrl.ifBlank {
             cachedStop?.validRealtimeUrlOrBlank().orEmpty()
         }
@@ -341,6 +429,9 @@ class EmtTransitRepository(
 
     fun getPreloadedMetroValenciaArrivals(stopId: Int): ArrivalFetchResult.Success? =
         metroValenciaClient.getCachedArrivals(stopId)
+
+    fun getPreloadedTramAlicanteArrivals(stopId: Int): ArrivalFetchResult.Success? =
+        tramAlicanteClient.getCachedArrivals(stopId)
 
     suspend fun prefetchMetroValenciaData(
         anchorLat: Double,
@@ -365,12 +456,39 @@ class EmtTransitRepository(
         metroValenciaClient.prewarmAndPrefetch(priorityStops)
     }
 
+    suspend fun prefetchTramAlicanteData(
+        anchorLat: Double,
+        anchorLon: Double
+    ) = withContext(Dispatchers.IO) {
+        val tramStops = allStopsFlow.first().filter { it.isTramAlicante() }
+        if (tramStops.isEmpty()) return@withContext
+        val priorityStops = buildList {
+            val favorites = tramStops
+                .filter { it.isFavorite }
+                .sortedBy { distanceMeters(anchorLat, anchorLon, it.latitude, it.longitude) }
+                .take(3)
+            addAll(favorites)
+            val favIds = favorites.mapTo(HashSet()) { it.stopId }
+            val nearest = tramStops
+                .filter { it.stopId !in favIds }
+                .sortedBy { distanceMeters(anchorLat, anchorLon, it.latitude, it.longitude) }
+                .take(6 - size)
+            addAll(nearest)
+        }
+        tramAlicanteClient.prewarmAndPrefetch(priorityStops)
+    }
+
     suspend fun fetchArrivalsForStop(
         stop: EmtStopEntity,
         forceRefresh: Boolean = false
     ): ArrivalFetchResult = when (stop.transitService()) {
         TransitService.METROBUS -> metroBusClient.fetchScheduledArrivals(stop)
         TransitService.METROVALENCIA -> metroValenciaClient.fetchArrivals(
+            stop = stop,
+            forceRefresh = forceRefresh
+        )
+        TransitService.ALICANTE_BUS -> alicanteBusClient.fetchArrivals(stop = stop)
+        TransitService.TRAM_ALICANTE -> tramAlicanteClient.fetchArrivals(
             stop = stop,
             forceRefresh = forceRefresh
         )
@@ -397,6 +515,14 @@ class EmtTransitRepository(
             rawLine = line,
             lineStops = lineStops
         )
+        TransitService.ALICANTE_BUS -> alicanteBusClient.fetchRouteSegments(
+            rawLine = line,
+            lineStops = lineStops
+        )
+        TransitService.TRAM_ALICANTE -> tramAlicanteClient.fetchRouteSegments(
+            rawLine = line,
+            lineStops = lineStops
+        )
     }
 
     suspend fun fetchLiveBusesOnLine(
@@ -414,7 +540,9 @@ class EmtTransitRepository(
             realtimeClient = realtimeClient
         )
         TransitService.METROBUS,
-        TransitService.METROVALENCIA -> emptyList()
+        TransitService.METROVALENCIA,
+        TransitService.ALICANTE_BUS,
+        TransitService.TRAM_ALICANTE -> emptyList()
     }
 
     companion object {

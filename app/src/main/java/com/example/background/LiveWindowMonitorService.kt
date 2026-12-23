@@ -210,15 +210,21 @@ class LiveWindowMonitorService : Service() {
             matching.isNotEmpty() -> {
                 val first = matching.first()
                 val eta = if (first.isArrivingNow) "Llegando" else "en ${first.minutesRemaining} min"
-                val linePrefix = if (alert.isMetroValencia()) "L" else "Bus "
+                val linePrefix = if (alert.isRailService()) "L" else "Bus "
                 "$linePrefix${first.line} · ${first.estimatedClockTime} ($eta)"
             }
             errorMsg != null -> when {
                 alert.isMetroValencia() -> "Sin horario Metrovalencia"
+                alert.isTramAlicante() -> "Sin horario TRAM d'Alacant"
+                alert.isAlicanteBus() -> "Sin conexión Bus Alicante"
                 alert.isMetroBus() -> "Sin horario MetroBus"
                 else -> "Sin conexión EMT"
             }
-            else -> if (alert.isMetroValencia()) "Sin trenes próximos" else "Sin buses próximos"
+            else -> when {
+                alert.isTramAlicante() -> "Sin tranvías próximos"
+                alert.isMetroValencia() -> "Sin trenes próximos"
+                else -> "Sin buses próximos"
+            }
         }
         withContext(Dispatchers.IO) {
             app.container.alertRepository.updateLastSummary(alert.id, summary)

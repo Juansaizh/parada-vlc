@@ -27,7 +27,11 @@ import java.util.concurrent.TimeUnit
  * seamlessly to the official static GTFS timetable.
  */
 class FgvRealtimeClient(
-    baseHttpClient: OkHttpClient
+    baseHttpClient: OkHttpClient,
+    private val baseUrl: String = FGV_VALENCIA_API_BASE_URL,
+    private val referer: String = "https://www.metrovalencia.es/",
+    private val validLineNumbers: Set<Int> = (1..10).toSet(),
+    private val lineNormalizer: (String) -> String = MetroValenciaClient::normalizeMetroValenciaLine
 ) {
     private val httpClient: OkHttpClient = baseHttpClient.newBuilder()
         .connectTimeout(4, TimeUnit.SECONDS)
@@ -45,7 +49,7 @@ class FgvRealtimeClient(
         val networkFailed: Boolean
     )
 
-    private data class FgvStationEntry(
+    data class FgvStationEntry(
         val fgvId: String,
         val rawName: String,
         val normalizedName: String,
@@ -76,6 +80,11 @@ class FgvRealtimeClient(
         ensureMetadataLoaded(nowEpochMillis)
     }
 
+    suspend fun fetchStationsSnapshot(nowEpochMillis: Long = System.currentTimeMillis()): List<FgvStationEntry> =
+        withContext(Dispatchers.IO) {
+            ensureMetadataLoaded(nowEpochMillis)?.stations.orEmpty()
+        }
+
     /**
      * Attempts to fetch live platform countdowns for [stop] from FGV.
      * Returns [ArrivalFetchResult.Success] with `isScheduled = false` if live predictions are
@@ -99,13 +108,13 @@ class FgvRealtimeClient(
         if (candidateStationIds.isEmpty()) return@withContext null
 
         val stationLines = stop.parsedLines()
-            .map { MetroValenciaClient.normalizeMetroValenciaLine(it) }
+            .map { lineNormalizer(it) }
             .filter { it.isNotEmpty() }
             .toSet()
 
         for (fgvStationId in candidateStationIds) {
             for (pathTemplate in PREVISION_PATH_TEMPLATES) {
-                val url = "$FGV_API_BASE_URL/${pathTemplate.format(fgvStationId)}"
+                val url = "$baseUrl/${pathTemplate.format(fgvStationId)}"
                 val outcome = executeGet(url)
                 if (outcome.networkFailed || outcome.httpCode == 403) {
                     lastHostFailureEpoch = System.currentTimeMillis()
@@ -141,12 +150,12 @@ class FgvRealtimeClient(
             if (rechecked != null && nowEpochMillis - rechecked.loadedAtEpoch < METADATA_TTL_MILLIS) {
                 return@withLock rechecked
             }
-            val stationsOutcome = executeGet("$FGV_API_BASE_URL/estacion")
+            val stationsOutcome = executeGet("$baseUrl/estacion")
             if (stationsOutcome.networkFailed || stationsOutcome.httpCode == 403) {
                 lastHostFailureEpoch = System.currentTimeMillis()
                 return@withLock rechecked
             }
-            val linesOutcome = executeGet("$FGV_API_BASE_URL/linea")
+            val linesOutcome = executeGet("$baseUrl/linea")
 
             val stations = stationsOutcome.body?.let(::parseStationsPayload).orEmpty()
             val lines = linesOutcome.body?.let(::parseLinesPayload).orEmpty()
@@ -248,7 +257,7 @@ class FgvRealtimeClient(
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36")
                 .header("Accept", "application/json, text/plain, */*")
                 .header("Accept-Language", "es-ES,es;q=0.9")
-                .header("Referer", "https://www.metrovalencia.es/")
+                .header("Referer", referer)
                 .get()
                 .build()
 
@@ -296,8 +305,8 @@ class FgvRealtimeClient(
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             val shortRaw = firstNonBlankString(obj, "nombre_corto", "codigo", "numero", "linea", "nombre")
-            val lineNum = MetroValenciaClient.normalizeMetroValenciaLine(shortRaw)
-            if (lineNum.toIntOrNull() !in 1..10) continue
+            val lineNum = lineNormalizer(shortRaw)
+            if (lineNum.toIntOrNull() !in validLineNumbers) continue
 
             listOf("linea_id_FGV", "linea_id_fgv", "id_FGV", "id_fgv", "id", "linea_id").forEach { key ->
                 val rawId = obj.opt(key)?.toString()?.trim().orEmpty()
@@ -381,7 +390,7 @@ class FgvRealtimeClient(
             lineIdToNumber = lineIdToNumber,
             fallback = groupLine
         )
-        if (line.toIntOrNull() !in 1..10) return null
+        if (line.toIntOrNull() !in validLineNumbers) return null
 
         val secondsRemaining = extractSecondsRemaining(trainObj, nowEpochMillis) ?: return null
         if (secondsRemaining < -60 || secondsRemaining > 180 * 60) return null
@@ -431,8 +440,8 @@ class FgvRealtimeClient(
             val cleaned = raw.removePrefix("[").removeSuffix("]").split(",").firstOrNull()?.trim()?.trim('"').orEmpty()
             if (cleaned.isEmpty()) continue
             lineIdToNumber[cleaned]?.let { return it }
-            val norm = MetroValenciaClient.normalizeMetroValenciaLine(cleaned)
-            if (norm.toIntOrNull() in 1..10) return norm
+            val norm = lineNormalizer(cleaned)
+            if (norm.toIntOrNull() in validLineNumbers) return norm
         }
 
         // 2. Check FGV internal ID keys (`linea_id_FGV`, `line_id`, `linea_id`)
@@ -443,8 +452,8 @@ class FgvRealtimeClient(
             val numericKey = raw.toIntOrNull()?.toString() ?: raw
             lineIdToNumber[numericKey]?.let { return it }
             lineIdToNumber[raw]?.let { return it }
-            val norm = MetroValenciaClient.normalizeMetroValenciaLine(numericKey)
-            if (norm.toIntOrNull() in 1..10) return norm
+            val norm = lineNormalizer(numericKey)
+            if (norm.toIntOrNull() in validLineNumbers) return norm
         }
 
         return fallback.orEmpty()
@@ -561,7 +570,8 @@ class FgvRealtimeClient(
     }
 
     companion object {
-        private const val FGV_API_BASE_URL = "https://www.fgv.es/ap18/api/public/es/api/v1/V"
+        const val FGV_VALENCIA_API_BASE_URL = "https://www.fgv.es/ap18/api/public/es/api/v1/V"
+        const val FGV_ALICANTE_API_BASE_URL = "https://www.fgv.es/ap18/api/public/es/api/v1/A"
         private const val METADATA_TTL_MILLIS = 6 * 60 * 60 * 1000L // 6 hours
         private const val HOST_FAILURE_COOLDOWN_MS = 3 * 60 * 1000L // 3 minutes
 

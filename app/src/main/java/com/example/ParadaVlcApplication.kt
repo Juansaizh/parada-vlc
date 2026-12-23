@@ -5,11 +5,13 @@ import com.example.background.AlertScheduler
 import com.example.background.NotificationHelper
 import com.example.data.local.ParadaDatabase
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.remote.AlicanteBusClient
 import com.example.data.remote.EmtRealtimeClient
 import com.example.data.remote.EmtRouteClient
 import com.example.data.remote.MetroBusGtfsClient
 import com.example.data.remote.MetroValenciaClient
 import com.example.data.remote.OpenDataValenciaApi
+import com.example.data.remote.TramAlicanteClient
 import com.example.data.repository.BusAlertRepository
 import com.example.data.repository.EmtTransitRepository
 import com.squareup.moshi.Moshi
@@ -45,6 +47,8 @@ class AppContainer(application: Application) {
     val routeClient = EmtRouteClient(application, okHttpClient)
     val metroBusClient = MetroBusGtfsClient(application, okHttpClient)
     val metroValenciaClient = MetroValenciaClient(application, okHttpClient)
+    val alicanteBusClient = AlicanteBusClient(application, okHttpClient)
+    val tramAlicanteClient = TramAlicanteClient(application, okHttpClient)
 
     val transitRepository = EmtTransitRepository(
         stopDao = database.emtStopDao(),
@@ -53,6 +57,8 @@ class AppContainer(application: Application) {
         routeClient = routeClient,
         metroBusClient = metroBusClient,
         metroValenciaClient = metroValenciaClient,
+        alicanteBusClient = alicanteBusClient,
+        tramAlicanteClient = tramAlicanteClient,
         prefsRepo = preferencesRepository
     )
 

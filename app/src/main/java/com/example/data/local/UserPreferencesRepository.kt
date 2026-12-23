@@ -30,6 +30,8 @@ data class UserPreferences(
     val lastCatalogSyncEpoch: Long = 0L,
     val lastMetroBusSyncEpoch: Long = 0L,
     val lastMetroValenciaSyncEpoch: Long = 0L,
+    val lastAlicanteBusSyncEpoch: Long = 0L,
+    val lastTramAlicanteSyncEpoch: Long = 0L,
     val selectedService: TransitService = TransitService.EMT
 )
 
@@ -41,6 +43,8 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_CATALOG_SYNC_EPOCH = longPreferencesKey("last_catalog_sync_epoch")
         val LAST_METROBUS_SYNC_EPOCH = longPreferencesKey("last_metrobus_sync_epoch")
         val LAST_METROVALENCIA_SYNC_EPOCH = longPreferencesKey("last_metrovalencia_sync_epoch")
+        val LAST_ALICANTE_BUS_SYNC_EPOCH = longPreferencesKey("last_alicante_bus_sync_epoch")
+        val LAST_TRAM_ALICANTE_SYNC_EPOCH = longPreferencesKey("last_tram_alicante_sync_epoch")
         val SELECTED_SERVICE = stringPreferencesKey("selected_service")
     }
 
@@ -55,6 +59,8 @@ class UserPreferencesRepository(private val context: Context) {
             lastCatalogSyncEpoch = prefs[Keys.LAST_CATALOG_SYNC_EPOCH] ?: 0L,
             lastMetroBusSyncEpoch = prefs[Keys.LAST_METROBUS_SYNC_EPOCH] ?: 0L,
             lastMetroValenciaSyncEpoch = prefs[Keys.LAST_METROVALENCIA_SYNC_EPOCH] ?: 0L,
+            lastAlicanteBusSyncEpoch = prefs[Keys.LAST_ALICANTE_BUS_SYNC_EPOCH] ?: 0L,
+            lastTramAlicanteSyncEpoch = prefs[Keys.LAST_TRAM_ALICANTE_SYNC_EPOCH] ?: 0L,
             selectedService = selectedService
         )
     }
@@ -83,6 +89,14 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLastMetroValenciaSyncEpoch(epochMillis: Long) {
         context.paradaDataStore.edit { it[Keys.LAST_METROVALENCIA_SYNC_EPOCH] = epochMillis }
+    }
+
+    suspend fun setLastAlicanteBusSyncEpoch(epochMillis: Long) {
+        context.paradaDataStore.edit { it[Keys.LAST_ALICANTE_BUS_SYNC_EPOCH] = epochMillis }
+    }
+
+    suspend fun setLastTramAlicanteSyncEpoch(epochMillis: Long) {
+        context.paradaDataStore.edit { it[Keys.LAST_TRAM_ALICANTE_SYNC_EPOCH] = epochMillis }
     }
 
     suspend fun setSelectedService(service: TransitService) {

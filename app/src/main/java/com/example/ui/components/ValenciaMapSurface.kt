@@ -89,11 +89,13 @@ import kotlin.math.sin
 private const val VALENCIA_CENTER_LAT = 39.4699
 private const val VALENCIA_CENTER_LON = -0.3763
 private const val MIN_ZOOM_FOR_ALL_STOPS = 15.1f
+private const val MIN_ZOOM_FOR_ALICANTE_BUS_STOPS = 14.2f
 private const val MIN_ZOOM_FOR_METROBUS_STOPS = 13.4f
-private const val MIN_ZOOM_FOR_METROVALENCIA_STOPS = 11.4f
+private const val MIN_ZOOM_FOR_RAIL_STOPS = 11.4f
 private const val MIN_ZOOM_FOR_FAVORITES = 13.7f
+private const val MIN_ZOOM_FOR_ALICANTE_BUS_FAVORITES = 12.8f
 private const val MIN_ZOOM_FOR_METROBUS_FAVORITES = 11.8f
-private const val MIN_ZOOM_FOR_METROVALENCIA_FAVORITES = 10.2f
+private const val MIN_ZOOM_FOR_RAIL_FAVORITES = 10.2f
 private const val DEFAULT_CITY_ZOOM = 15.3f
 private const val USER_LOCATION_ZOOM = 16.5f
 private const val SELECTED_STOP_ZOOM = 16.6f
@@ -109,6 +111,12 @@ internal fun routeAccentColor(
         Color(EmtLineStyle.metroValenciaLineColorArgb(line))
     } else {
         if (isDark) Color(0xFF2CC49B) else Color(0xFF068E63)
+    }
+    TransitService.ALICANTE_BUS -> if (isDark) Color(0xFF5CAEFF) else Color(0xFF0066B3)
+    TransitService.TRAM_ALICANTE -> if (!line.isNullOrBlank()) {
+        Color(EmtLineStyle.tramAlicanteLineColorArgb(line))
+    } else {
+        if (isDark) Color(0xFFFF8A5B) else Color(0xFFE04F16)
     }
 }
 
@@ -265,7 +273,10 @@ fun ValenciaMapSurface(
             activeRoute = activeRoute,
             userLat = userLat,
             userLon = userLon,
+            savedCameraLat = savedCameraLat,
+            savedCameraLon = savedCameraLon,
             centerRequestToken = centerRequestToken,
+            onCameraPositionChanged = onCameraPositionChanged,
             onStopClick = onStopClick,
             onMapClick = onMapClick,
             modifier = modifier
@@ -296,7 +307,7 @@ private fun NativeGoogleMapLayer(
         savedCameraLat != null && savedCameraLon != null -> LatLng(savedCameraLat, savedCameraLon)
         selectedStop != null -> LatLng(selectedStop.latitude, selectedStop.longitude)
         userLat != null && userLon != null -> LatLng(userLat, userLon)
-        else -> LatLng(VALENCIA_CENTER_LAT, VALENCIA_CENTER_LON)
+        else -> LatLng(selectedService.city.centerLat, selectedService.city.centerLon)
     }
     val initialZoom = when {
         savedCameraZoom != null -> savedCameraZoom
@@ -395,15 +406,19 @@ private fun NativeGoogleMapLayer(
     val currentZoom = cameraPositionState.position.zoom
     val minZoomAllStops = when (selectedService) {
         TransitService.METROBUS -> MIN_ZOOM_FOR_METROBUS_STOPS
-        TransitService.METROVALENCIA -> MIN_ZOOM_FOR_METROVALENCIA_STOPS
+        TransitService.METROVALENCIA,
+        TransitService.TRAM_ALICANTE -> MIN_ZOOM_FOR_RAIL_STOPS
+        TransitService.ALICANTE_BUS -> MIN_ZOOM_FOR_ALICANTE_BUS_STOPS
         TransitService.EMT -> MIN_ZOOM_FOR_ALL_STOPS
     }
     val minZoomFavorites = when (selectedService) {
         TransitService.METROBUS -> MIN_ZOOM_FOR_METROBUS_FAVORITES
-        TransitService.METROVALENCIA -> MIN_ZOOM_FOR_METROVALENCIA_FAVORITES
+        TransitService.METROVALENCIA,
+        TransitService.TRAM_ALICANTE -> MIN_ZOOM_FOR_RAIL_FAVORITES
+        TransitService.ALICANTE_BUS -> MIN_ZOOM_FOR_ALICANTE_BUS_FAVORITES
         TransitService.EMT -> MIN_ZOOM_FOR_FAVORITES
     }
-    val minZoomActiveRoute = if (selectedService == TransitService.METROVALENCIA) 9.8f else 11.2f
+    val minZoomActiveRoute = if (selectedService.isRail) 9.8f else 11.2f
     val showAllStops = currentZoom >= minZoomAllStops
     val showFavorites = currentZoom >= minZoomFavorites
     val activeLine = activeRoute?.line
@@ -434,7 +449,7 @@ private fun NativeGoogleMapLayer(
                 } else {
                     setOf(EmtLineStyle.normalizeLineCode(activeLine))
                 }
-                val routeLimit = if (selectedService == TransitService.METROVALENCIA) 95 else 75
+                val routeLimit = if (selectedService.isRail) 95 else 75
                 val routeStops = stops.filter { stop ->
                     stop.parsedLines().any { EmtLineStyle.normalizeLineCode(it) in activeKeys }
                 }.sortedBy {
@@ -466,7 +481,7 @@ private fun NativeGoogleMapLayer(
                     it.latitude,
                     it.longitude
                 )
-            }.take(if (selectedService == TransitService.METROVALENCIA) 120 else 65)
+            }.take(if (selectedService.isRail) 120 else 65)
             showFavorites -> stops.filter { it.isFavorite }.sortedBy {
                 EmtTransitRepository.distanceMeters(
                     cameraTarget.latitude,
@@ -491,7 +506,7 @@ private fun NativeGoogleMapLayer(
     }
 
     val showDirectionalWave = activeRoute != null &&
-        activeRoute.service != TransitService.METROVALENCIA &&
+        !activeRoute.service.isRail &&
         indexedRouteSegments.isNotEmpty()
 
     var wavePhase by remember { mutableFloatStateOf(0f) }
@@ -530,10 +545,10 @@ private fun NativeGoogleMapLayer(
             val normalIcon = remember(isDark, density, selectedService) {
                 createNormalStopIcon(isDark, density, selectedService)
             }
-            val metroNormalIconCache = remember(isDark, density) {
+            val railNormalIconCache = remember(isDark, density, selectedService) {
                 HashMap<Int, BitmapDescriptor?>()
             }
-            val metroSelectedIconCache = remember(isDark, density) {
+            val railSelectedIconCache = remember(isDark, density, selectedService) {
                 HashMap<Int, BitmapDescriptor?>()
             }
             val favoriteIcon = remember(isDark, density) { createFavoriteStopIcon(isDark, density) }
@@ -626,26 +641,26 @@ private fun NativeGoogleMapLayer(
                         MarkerState(position = LatLng(stop.latitude, stop.longitude))
                     }
                     val markerIcon = when {
-                        selectedService == TransitService.METROVALENCIA && isSelected -> {
-                            val accentArgb = metroValenciaStopAccentArgb(stop, activeRoute?.line)
-                            metroSelectedIconCache.getOrPut(accentArgb) {
+                        selectedService.isRail && isSelected -> {
+                            val accentArgb = railStopAccentArgb(stop, activeRoute?.line)
+                            railSelectedIconCache.getOrPut(accentArgb) {
                                 createSelectedStopIcon(
                                     isDark = isDark,
                                     density = density,
-                                    service = TransitService.METROVALENCIA,
+                                    service = selectedService,
                                     accentArgbOverride = accentArgb
                                 )
                             }
                         }
                         isSelected -> selectedIcon
                         stop.isFavorite -> favoriteIcon
-                        selectedService == TransitService.METROVALENCIA -> {
-                            val accentArgb = metroValenciaStopAccentArgb(stop, activeRoute?.line)
-                            metroNormalIconCache.getOrPut(accentArgb) {
+                        selectedService.isRail -> {
+                            val accentArgb = railStopAccentArgb(stop, activeRoute?.line)
+                            railNormalIconCache.getOrPut(accentArgb) {
                                 createNormalStopIcon(
                                     isDark = isDark,
                                     density = density,
-                                    service = TransitService.METROVALENCIA,
+                                    service = selectedService,
                                     accentArgbOverride = accentArgb
                                 )
                             }
@@ -654,7 +669,7 @@ private fun NativeGoogleMapLayer(
                     }
                     Marker(
                         state = markerState,
-                        title = if (stop.isMetroValencia()) {
+                        title = if (stop.isRailService()) {
                             stop.displayName()
                         } else {
                             "#${stop.displayStopCode()} · ${stop.displayName()}"
@@ -762,19 +777,28 @@ private fun NativeGoogleMapLayer(
     }
 }
 
-private fun metroValenciaStopAccentArgb(
+private fun railStopAccentArgb(
     stop: EmtStopEntity,
     activeRouteLine: String?
 ): Int {
+    val isTramAlicante = stop.isTramAlicante()
     val lines = stop.parsedLines().map { EmtLineStyle.normalizeLineCode(it) }.distinct()
     val normActive = activeRouteLine?.let { EmtLineStyle.normalizeLineCode(it) }
     if (!normActive.isNullOrBlank() && normActive in lines) {
-        return EmtLineStyle.metroValenciaLineColorArgb(normActive)
+        return if (isTramAlicante) {
+            EmtLineStyle.tramAlicanteLineColorArgb(normActive)
+        } else {
+            EmtLineStyle.metroValenciaLineColorArgb(normActive)
+        }
     }
     return if (lines.size == 1) {
-        EmtLineStyle.metroValenciaLineColorArgb(lines.first())
+        if (isTramAlicante) {
+            EmtLineStyle.tramAlicanteLineColorArgb(lines.first())
+        } else {
+            EmtLineStyle.metroValenciaLineColorArgb(lines.first())
+        }
     } else {
-        EmtLineStyle.METROVALENCIA_HUB_ARGB
+        if (isTramAlicante) EmtLineStyle.TRAM_ALICANTE_HUB_ARGB else EmtLineStyle.METROVALENCIA_HUB_ARGB
     }
 }
 
@@ -851,10 +875,15 @@ private fun createNormalStopIcon(
 
     val obsidian = 0xFF111622.toInt()
     val isMetroBus = service == TransitService.METROBUS
-    val isMetroValencia = service == TransitService.METROVALENCIA
+    val isRail = service.isRail
+    val isAlicanteBus = service == TransitService.ALICANTE_BUS
+    val isTramAlicante = service == TransitService.TRAM_ALICANTE
     val badgeAccent = when {
         accentArgbOverride != null -> accentArgbOverride
-        isMetroValencia -> EmtLineStyle.METROVALENCIA_HUB_ARGB
+        isTramAlicante -> EmtLineStyle.TRAM_ALICANTE_HUB_ARGB
+        isRail -> EmtLineStyle.METROVALENCIA_HUB_ARGB
+        isAlicanteBus && isDark -> 0xFF5CAEFF.toInt()
+        isAlicanteBus -> EmtLineStyle.ALICANTE_BUS_BLUE_ARGB
         isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFFF2B705.toInt()
         else -> 0xFFD40A2E.toInt()
@@ -863,7 +892,7 @@ private fun createNormalStopIcon(
     val vehicleBody = when {
         isMetroBus -> 0xFF1C1604.toInt()
         isDark -> obsidian
-        isMetroValencia && isLightAccentArgb(badgeAccent) -> 0xFF1C1604.toInt()
+        isRail && isLightAccentArgb(badgeAccent) -> 0xFF1C1604.toInt()
         else -> AndroidColor.WHITE
     }
 
@@ -876,11 +905,11 @@ private fun createNormalStopIcon(
     paint.color = outerRing
     canvas.drawCircle(cx, cy, 13.8f * u, paint)
 
-    // Accent fill matching service or Metrovalencia line color
+    // Accent fill matching service or rail line color
     paint.color = badgeAccent
     canvas.drawCircle(cx, cy, 11.7f * u, paint)
 
-    if (isMetroValencia) {
+    if (isRail) {
         drawMetroTrainFront(
             canvas = canvas,
             cx = cx,
@@ -996,17 +1025,24 @@ private fun createSelectedStopIcon(
 
     val obsidian = 0xFF111622.toInt()
     val isMetroBus = service == TransitService.METROBUS
-    val isMetroValencia = service == TransitService.METROVALENCIA
+    val isRail = service.isRail
+    val isAlicanteBus = service == TransitService.ALICANTE_BUS
+    val isTramAlicante = service == TransitService.TRAM_ALICANTE
     val accentColor = when {
         accentArgbOverride != null -> accentArgbOverride
-        isMetroValencia -> EmtLineStyle.METROVALENCIA_HUB_ARGB
+        isTramAlicante -> EmtLineStyle.TRAM_ALICANTE_HUB_ARGB
+        isRail -> EmtLineStyle.METROVALENCIA_HUB_ARGB
+        isAlicanteBus && isDark -> 0xFF5CAEFF.toInt()
+        isAlicanteBus -> EmtLineStyle.ALICANTE_BUS_BLUE_ARGB
         isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFFE0A200.toInt()
         else -> 0xFFD40A2E.toInt()
     }
     val coreFill = if (isDark) obsidian else AndroidColor.WHITE
     val iconColor = when {
-        isMetroValencia -> accentColor
+        isRail -> accentColor
+        isAlicanteBus && isDark -> 0xFF5CAEFF.toInt()
+        isAlicanteBus -> EmtLineStyle.ALICANTE_BUS_BLUE_ARGB
         isMetroBus && isDark -> 0xFFF5C418.toInt()
         isMetroBus -> 0xFF1C1604.toInt()
         isDark -> 0xFFFF2E4D.toInt()
@@ -1035,7 +1071,7 @@ private fun createSelectedStopIcon(
     paint.color = coreFill
     canvas.drawCircle(cx, cy, 12.2f * density, paint)
 
-    if (isMetroValencia) {
+    if (isRail) {
         drawMetroTrainFront(
             canvas = canvas,
             cx = cx,
@@ -1191,15 +1227,27 @@ private fun InteractiveValenciaFallbackMap(
     activeRoute: ActiveRouteUiState?,
     userLat: Double?,
     userLon: Double?,
+    savedCameraLat: Double?,
+    savedCameraLon: Double?,
     centerRequestToken: Int,
+    onCameraPositionChanged: (Double, Double, Float) -> Unit,
     onStopClick: (EmtStopEntity) -> Unit,
     onMapClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
-    var centerLat by remember { mutableStateOf(VALENCIA_CENTER_LAT) }
-    var centerLon by remember { mutableStateOf(VALENCIA_CENTER_LON) }
+    var centerLat by remember {
+        mutableStateOf(savedCameraLat ?: selectedStop?.latitude ?: userLat ?: selectedService.city.centerLat)
+    }
+    var centerLon by remember {
+        mutableStateOf(savedCameraLon ?: selectedStop?.longitude ?: userLon ?: selectedService.city.centerLon)
+    }
     var zoom by remember { mutableFloatStateOf(1.0f) }
+
+    LaunchedEffect(centerLat, centerLon) {
+        delay(140L)
+        onCameraPositionChanged(centerLat, centerLon, 15f)
+    }
 
     LaunchedEffect(selectedStop?.stopId) {
         if (selectedStop != null) {
@@ -1218,8 +1266,8 @@ private fun InteractiveValenciaFallbackMap(
     }
 
     val isMetroBus = selectedService == TransitService.METROBUS
-    val isMetroValencia = selectedService == TransitService.METROVALENCIA
-    val isWideMetroArea = isMetroBus || isMetroValencia
+    val isRail = selectedService.isRail
+    val isAlicanteBus = selectedService == TransitService.ALICANTE_BUS
     val mapBg = if (isDark) Color(0xFF171B20) else Color(0xFFF3F1EA)
     val streetMinor = if (isDark) Color(0xFF252A31) else Color(0xFFE4E1D8)
     val streetMajor = if (isDark) Color(0xFF343B44) else Color(0xFFFFFFFF)
@@ -1233,8 +1281,10 @@ private fun InteractiveValenciaFallbackMap(
     }
     val pinStroke = routeAccentColor(isDark, selectedService)
     val pinSelected = when {
-        isMetroValencia && selectedStop != null -> Color(metroValenciaStopAccentArgb(selectedStop, activeRoute?.line))
-        isMetroValencia -> Color(EmtLineStyle.METROVALENCIA_HUB_ARGB)
+        isRail && selectedStop != null -> Color(railStopAccentArgb(selectedStop, activeRoute?.line))
+        selectedService == TransitService.TRAM_ALICANTE -> Color(EmtLineStyle.TRAM_ALICANTE_HUB_ARGB)
+        selectedService == TransitService.METROVALENCIA -> Color(EmtLineStyle.METROVALENCIA_HUB_ARGB)
+        isAlicanteBus -> Color(EmtLineStyle.ALICANTE_BUS_BLUE_ARGB)
         isMetroBus -> Color(0xFFE0A200)
         else -> Color(0xFFD40A2E)
     }
@@ -1273,9 +1323,9 @@ private fun InteractiveValenciaFallbackMap(
     var lastCanvasHeight by remember { mutableFloatStateOf(1f) }
 
     fun latLonToOffset(lat: Double, lon: Double, w: Float, h: Float): Offset {
-        // ~0.045 deg longitude span at zoom 1.0 across width
+        // ~0.055 deg longitude span at zoom 1.0 across width
         val pxPerDegLon = (w / 0.055f) * zoom
-        val pxPerDegLat = pxPerDegLon / cos(Math.toRadians(VALENCIA_CENTER_LAT)).toFloat()
+        val pxPerDegLat = pxPerDegLon / cos(Math.toRadians(centerLat)).toFloat()
         val x = w / 2f + ((lon - centerLon).toFloat() * pxPerDegLon)
         val y = h / 2f - ((lat - centerLat).toFloat() * pxPerDegLat)
         return Offset(x, y)
@@ -1285,19 +1335,14 @@ private fun InteractiveValenciaFallbackMap(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(isWideMetroArea) {
+                .pointerInput(Unit) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
-                        val minZoom = if (isWideMetroArea) 0.25f else 0.65f
-                        val newZoom = (zoom * gestureZoom).coerceIn(minZoom, 6.0f)
+                        val newZoom = (zoom * gestureZoom).coerceIn(0.06f, 6.0f)
                         val pxPerDegLon = (size.width / 0.055f) * newZoom
-                        val pxPerDegLat = pxPerDegLon / cos(Math.toRadians(VALENCIA_CENTER_LAT)).toFloat()
+                        val pxPerDegLat = pxPerDegLon / cos(Math.toRadians(centerLat)).toFloat()
                         zoom = newZoom
-                        val minLon = if (isWideMetroArea) -0.75 else -0.43
-                        val maxLon = if (isWideMetroArea) -0.15 else -0.31
-                        val minLat = if (isWideMetroArea) 39.15 else 39.43
-                        val maxLat = if (isWideMetroArea) 39.72 else 39.51
-                        centerLon = (centerLon - pan.x / pxPerDegLon).coerceIn(minLon, maxLon)
-                        centerLat = (centerLat + pan.y / pxPerDegLat).coerceIn(minLat, maxLat)
+                        centerLon = (centerLon - pan.x / pxPerDegLon).coerceIn(-0.85, 0.20)
+                        centerLat = (centerLat + pan.y / pxPerDegLat).coerceIn(38.15, 39.85)
                     }
                 }
                 .pointerInput(renderStops, centerLat, centerLon, zoom) {
@@ -1338,47 +1383,64 @@ private fun InteractiveValenciaFallbackMap(
                 )
             }
 
-            // Subtle urban street grid anchored in geographic degrees so it pans naturally
+            // Subtle urban street grid anchored in geographic degrees (València + Alicante)
             val gridStep = if (zoom > 2f) 0.002 else 0.004
-            var latGrid = 39.43
-            while (latGrid <= 39.51) {
-                val p1 = latLonToOffset(latGrid, -0.43, size.width, size.height)
-                val p2 = latLonToOffset(latGrid, -0.322, size.width, size.height)
-                drawLine(streetMinor, p1, p2, strokeWidth = 1.5f)
-                latGrid += gridStep
-            }
-            var lonGrid = -0.43
-            while (lonGrid <= -0.322) {
-                val p1 = latLonToOffset(39.43, lonGrid, size.width, size.height)
-                val p2 = latLonToOffset(39.51, lonGrid, size.width, size.height)
-                drawLine(streetMinor, p1, p2, strokeWidth = 1.5f)
-                lonGrid += gridStep
-            }
+            if (centerLat > 38.9) {
+                var latGrid = 39.43
+                while (latGrid <= 39.51) {
+                    val p1 = latLonToOffset(latGrid, -0.43, size.width, size.height)
+                    val p2 = latLonToOffset(latGrid, -0.322, size.width, size.height)
+                    drawLine(streetMinor, p1, p2, strokeWidth = 1.5f)
+                    latGrid += gridStep
+                }
+                var lonGrid = -0.43
+                while (lonGrid <= -0.322) {
+                    val p1 = latLonToOffset(39.43, lonGrid, size.width, size.height)
+                    val p2 = latLonToOffset(39.51, lonGrid, size.width, size.height)
+                    drawLine(streetMinor, p1, p2, strokeWidth = 1.5f)
+                    lonGrid += gridStep
+                }
 
-            // Major Valencia corridors (Blasco Ibanez, Colon/Xativa, Av. del Cid / Puerto)
-            val majorCorridors = listOf(
-                listOf(39.4795 to -0.3655, 39.4728 to -0.3300), // Blasco Ibanez
-                listOf(39.4665 to -0.3820, 39.4718 to -0.3690), // Xativa - Colon
-                listOf(39.4660 to -0.4050, 39.4660 to -0.3770), // Av. del Cid
-                listOf(39.4630 to -0.3600, 39.4628 to -0.3310)  // Av. del Puerto
-            )
-            majorCorridors.forEach { seg ->
-                val a = latLonToOffset(seg[0].first, seg[0].second, size.width, size.height)
-                val b = latLonToOffset(seg[1].first, seg[1].second, size.width, size.height)
-                drawLine(streetMajor, a, b, strokeWidth = (6f * zoom).coerceIn(5f, 14f), cap = StrokeCap.Round)
-            }
+                // Major Valencia corridors (Blasco Ibanez, Colon/Xativa, Av. del Cid / Puerto)
+                val majorCorridors = listOf(
+                    listOf(39.4795 to -0.3655, 39.4728 to -0.3300),
+                    listOf(39.4665 to -0.3820, 39.4718 to -0.3690),
+                    listOf(39.4660 to -0.4050, 39.4660 to -0.3770),
+                    listOf(39.4630 to -0.3600, 39.4628 to -0.3310)
+                )
+                majorCorridors.forEach { seg ->
+                    val a = latLonToOffset(seg[0].first, seg[0].second, size.width, size.height)
+                    val b = latLonToOffset(seg[1].first, seg[1].second, size.width, size.height)
+                    drawLine(streetMajor, a, b, strokeWidth = (6f * zoom).coerceIn(5f, 14f), cap = StrokeCap.Round)
+                }
 
-            // Iconic Jardín del Túria riverbed green strip
-            val turiaPath = Path()
-            turiaPoints.forEachIndexed { idx, (lat, lon) ->
-                val pt = latLonToOffset(lat, lon, size.width, size.height)
-                if (idx == 0) turiaPath.moveTo(pt.x, pt.y) else turiaPath.lineTo(pt.x, pt.y)
+                // Iconic Jardín del Túria riverbed green strip
+                val turiaPath = Path()
+                turiaPoints.forEachIndexed { idx, (lat, lon) ->
+                    val pt = latLonToOffset(lat, lon, size.width, size.height)
+                    if (idx == 0) turiaPath.moveTo(pt.x, pt.y) else turiaPath.lineTo(pt.x, pt.y)
+                }
+                drawPath(
+                    path = turiaPath,
+                    color = turiaGreen,
+                    style = Stroke(width = (22f * zoom).coerceIn(18f, 52f), cap = StrokeCap.Round)
+                )
+            } else {
+                var latGrid = 38.30
+                while (latGrid <= 38.40) {
+                    val p1 = latLonToOffset(latGrid, -0.54, size.width, size.height)
+                    val p2 = latLonToOffset(latGrid, -0.43, size.width, size.height)
+                    drawLine(streetMinor, p1, p2, strokeWidth = 1.5f)
+                    latGrid += gridStep
+                }
+                var lonGrid = -0.54
+                while (lonGrid <= -0.43) {
+                    val p1 = latLonToOffset(38.30, lonGrid, size.width, size.height)
+                    val p2 = latLonToOffset(38.40, lonGrid, size.width, size.height)
+                    drawLine(streetMinor, p1, p2, strokeWidth = 1.5f)
+                    lonGrid += gridStep
+                }
             }
-            drawPath(
-                path = turiaPath,
-                color = turiaGreen,
-                style = Stroke(width = (22f * zoom).coerceIn(18f, 52f), cap = StrokeCap.Round)
-            )
 
             // User blue location halo & dot
             if (userLat != null && userLon != null) {
@@ -1422,14 +1484,14 @@ private fun InteractiveValenciaFallbackMap(
                     return@forEach
                 }
                 val radius = if (stop.isFavorite) 11f else 8.5f
-                val stopAccent = if (isMetroValencia) {
-                    Color(metroValenciaStopAccentArgb(stop, activeRoute?.line))
+                val stopAccent = if (isRail) {
+                    Color(railStopAccentArgb(stop, activeRoute?.line))
                 } else {
                     pinStroke
                 }
                 val fillCol = when {
                     stop.isFavorite -> pinFavorite
-                    isMetroValencia -> stopAccent
+                    isRail -> stopAccent
                     else -> pinNormal
                 }
                 drawCircle(
@@ -1439,7 +1501,7 @@ private fun InteractiveValenciaFallbackMap(
                 )
                 drawCircle(
                     color = when {
-                        stop.isFavorite || isMetroValencia -> if (isDark) obsidianSurface else Color.White
+                        stop.isFavorite || isRail -> if (isDark) obsidianSurface else Color.White
                         else -> stopAccent.copy(alpha = 0.78f)
                     },
                     radius = radius,

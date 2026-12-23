@@ -12,7 +12,7 @@
     <string name="home_subtitle_none">Sin avisos activos programados</string>
     <string name="home_new_alert">Nuevo aviso</string>
     <string name="home_empty_title">Aún no tienes avisos de bus</string>
-    <string name="home_empty_body">Elige tu parada de EMT València, MetroBus o Metrovalencia, tu línea y tu franja horaria. Tu Pixel te avisará con la hora exacta.</string>
+    <string name="home_empty_body">Elige tu parada de bus, metro o tranvía en València o Alicante, tu línea y tu franja horaria. Tu Pixel te avisará con la hora exacta.</string>
     <string name="home_empty_cta">Crear primer aviso</string>
     <string name="home_test_notification">Probar aviso</string>
     <string name="home_refresh_now">Ver ahora</string>
@@ -33,12 +33,16 @@
     <string name="map_search_placeholder">Buscar parada, calle o línea…</string>
     <string name="map_search_placeholder_metrobus">Buscar parada MetroBus o línea…</string>
     <string name="map_search_placeholder_metrovalencia">Buscar estación o línea de metro…</string>
+    <string name="map_search_placeholder_alicante_bus">Buscar parada de Bus Alicante o línea…</string>
+    <string name="map_search_placeholder_tram_alicante">Buscar parada o línea TRAM d\'Alacant…</string>
     <string name="map_service_selector_desc">Cambiar servicio de transporte</string>
+    <string name="map_service_city_header">Servicios en %1$s</string>
     <string name="map_scheduled_badge">Horario oficial</string>
     <string name="map_scheduled_no_realtime">Sin seguimiento en tiempo real</string>
     <string name="map_live_fgv_badge">Tiempo real</string>
     <string name="map_live_fgv_sub">Previsión de andén FGV</string>
     <string name="map_route_fgv_network">Red FGV</string>
+    <string name="map_route_alicante_bus">Red Vectalia</string>
     <string name="map_chip_nearby">Cerca de mí</string>
     <string name="map_chip_favorites">Favoritas</string>
     <string name="map_chip_list">Lista</string>
@@ -49,12 +53,16 @@
     <string name="map_no_arrivals">Sin estimaciones disponibles ahora mismo</string>
     <string name="map_no_arrivals_metrobus">Sin salidas programadas en las próximas 3 h</string>
     <string name="map_no_arrivals_metrovalencia">Sin trenes programados en las próximas 3 h</string>
+    <string name="map_no_arrivals_alicante_bus">Sin buses próximos disponibles ahora mismo</string>
+    <string name="map_no_arrivals_tram_alicante">Sin tranvías programados en las próximas 3 h</string>
     <string name="map_loading_arrivals">Consultando tiempos reales EMT…</string>
     <string name="map_loading_arrivals_metrobus">Consultando horario oficial MetroBus…</string>
     <string name="map_loading_arrivals_metrovalencia">Consultando próximos trenes…</string>
-    <string name="map_syncing_catalog">Sincronizando paradas de València…</string>
+    <string name="map_loading_arrivals_alicante_bus">Consultando tiempos Bus Alicante…</string>
+    <string name="map_loading_arrivals_tram_alicante">Consultando próximos tranvías…</string>
+    <string name="map_syncing_catalog">Sincronizando paradas…</string>
     <string name="map_retry">Reintentar</string>
-    <string name="map_fallback_hint">Mapa interactivo de València · Añade MAPS_API_KEY en Secrets para teselas Google Maps</string>
+    <string name="map_fallback_hint">Mapa interactivo · Añade MAPS_API_KEY en Secrets para teselas Google Maps</string>
     <string name="map_zoom_in_for_stops">Acerca el mapa para ver las paradas</string>
     <string name="map_arriving_now">Llegando</string>
 
@@ -78,7 +86,7 @@
     <string name="settings_title">Ajustes</string>
     <string name="settings_section_pixel">Salud de avisos en Pixel</string>
     <string name="settings_section_appearance">Apariencia</string>
-    <string name="settings_section_data">Catálogos EMT, MetroBus y Metro</string>
+    <string name="settings_section_data">Catálogos de València y Alicante</string>
     <string name="settings_dynamic_color">Material You dinámico</string>
     <string name="settings_dynamic_color_sub">Usa los colores del fondo de pantalla de tu Pixel</string>
     <string name="settings_theme_mode">Modo de tema</string>

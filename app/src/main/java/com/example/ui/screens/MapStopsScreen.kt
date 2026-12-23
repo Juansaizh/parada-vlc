@@ -57,11 +57,13 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.DirectionsSubway
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Tram
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -128,6 +130,7 @@ import kotlin.math.abs
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.local.EmtStopEntity
+import com.example.data.local.TransitCity
 import com.example.data.local.TransitService
 import com.example.data.remote.BusArrival
 import com.example.data.repository.EmtTransitRepository
@@ -140,9 +143,13 @@ import com.example.ui.components.LiveMapLocationSource
 import com.example.ui.components.ValenciaMapSurface
 import com.example.ui.components.formatDistanceMeters
 import com.example.ui.components.routeAccentColor
+import com.example.ui.theme.AlicanteBusAccentDark
+import com.example.ui.theme.AlicanteBusAccentLight
+import com.example.ui.theme.LineBadgeAlicanteBusBlue
 import com.example.ui.theme.LineBadgeEmtRed
 import com.example.ui.theme.LineBadgeMetroBusYellow
 import com.example.ui.theme.LineBadgeMetroValenciaHub
+import com.example.ui.theme.LineBadgeTramAlicanteHub
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MetroBusAccentDark
 import com.example.ui.theme.MetroBusAccentLight
@@ -151,6 +158,8 @@ import com.example.ui.theme.MetroValenciaBrandLight
 import com.example.ui.theme.OnLineBadgeMetroBusYellow
 import com.example.ui.theme.TabularClockMediumStyle
 import com.example.ui.theme.TabularCodeSmallStyle
+import com.example.ui.theme.TramAlicanteBrandDark
+import com.example.ui.theme.TramAlicanteBrandLight
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -497,6 +506,8 @@ fun MapStopsScreen(
                                         when (mapState.selectedService) {
                                             TransitService.METROBUS -> R.string.map_search_placeholder_metrobus
                                             TransitService.METROVALENCIA -> R.string.map_search_placeholder_metrovalencia
+                                            TransitService.ALICANTE_BUS -> R.string.map_search_placeholder_alicante_bus
+                                            TransitService.TRAM_ALICANTE -> R.string.map_search_placeholder_tram_alicante
                                             TransitService.EMT -> R.string.map_search_placeholder
                                         }
                                     ),
@@ -536,7 +547,9 @@ fun MapStopsScreen(
                 }
 
                 TransitServiceSelectorMenu(
+                    activeCity = mapState.activeCity,
                     selectedService = mapState.selectedService,
+                    availableServices = mapState.activeCity.services,
                     floatingSurfaceColor = floatingSurfaceColor,
                     subtleDarkBorder = subtleDarkBorder,
                     onSelectService = { chosen ->
@@ -552,6 +565,8 @@ fun MapStopsScreen(
                     color = when (mapState.selectedService) {
                         TransitService.METROBUS -> if (isDark) MetroBusAccentDark else MetroBusAccentLight
                         TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                        TransitService.ALICANTE_BUS -> if (isDark) AlicanteBusAccentDark else AlicanteBusAccentLight
+                        TransitService.TRAM_ALICANTE -> if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight
                         TransitService.EMT -> MaterialTheme.colorScheme.primary
                     },
                     modifier = Modifier
@@ -593,10 +608,18 @@ fun MapStopsScreen(
                     LazyColumn {
                         items(filteredStops.take(8), key = { it.stopId }) { stop ->
                             val stopCode = stop.displayStopCode()
-                            val iconTint = when (stop.transitService()) {
+                            val stopService = stop.transitService()
+                            val iconTint = when (stopService) {
                                 TransitService.METROBUS -> if (isDark) MetroBusAccentDark else MetroBusAccentLight
                                 TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                                TransitService.ALICANTE_BUS -> if (isDark) AlicanteBusAccentDark else AlicanteBusAccentLight
+                                TransitService.TRAM_ALICANTE -> if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight
                                 TransitService.EMT -> MaterialTheme.colorScheme.primary
+                            }
+                            val stopIcon = when (stopService) {
+                                TransitService.METROVALENCIA -> Icons.Outlined.DirectionsSubway
+                                TransitService.TRAM_ALICANTE -> Icons.Outlined.Tram
+                                else -> Icons.Outlined.DirectionsBus
                             }
                             Row(
                                 modifier = Modifier
@@ -610,7 +633,7 @@ fun MapStopsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (stop.isMetroValencia()) Icons.Outlined.DirectionsSubway else Icons.Outlined.DirectionsBus,
+                                    imageVector = stopIcon,
                                     contentDescription = null,
                                     tint = iconTint,
                                     modifier = Modifier.size(20.dp)
@@ -625,11 +648,11 @@ fun MapStopsScreen(
                                     )
                                     Text(
                                         text = when {
-                                            stop.hasCustomName() && stop.isMetroValencia() ->
+                                            stop.hasCustomName() && stop.isRailService() ->
                                                 "${stop.name} · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
                                             stop.hasCustomName() -> "${stop.name} · #$stopCode"
-                                            stop.isMetroValencia() ->
-                                                "Metrovalencia · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
+                                            stop.isRailService() ->
+                                                "${stopService.displayName} · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
                                             else -> "#$stopCode · Líneas: ${stop.parsedLines().take(6).joinToString(", ")}"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
@@ -818,7 +841,9 @@ fun MapStopsScreen(
 
 @Composable
 private fun TransitServiceSelectorMenu(
+    activeCity: TransitCity,
     selectedService: TransitService,
+    availableServices: List<TransitService>,
     floatingSurfaceColor: Color,
     subtleDarkBorder: BorderStroke?,
     onSelectService: (TransitService) -> Unit
@@ -834,12 +859,14 @@ private fun TransitServiceSelectorMenu(
         TransitService.EMT -> LineBadgeEmtRed
         TransitService.METROBUS -> LineBadgeMetroBusYellow
         TransitService.METROVALENCIA -> LineBadgeMetroValenciaHub
+        TransitService.ALICANTE_BUS -> LineBadgeAlicanteBusBlue
+        TransitService.TRAM_ALICANTE -> LineBadgeTramAlicanteHub
     }
     val badgeIconTint = if (selectedService == TransitService.METROBUS) OnLineBadgeMetroBusYellow else Color.White
-    val badgeIcon = if (selectedService == TransitService.METROVALENCIA) {
-        Icons.Outlined.DirectionsSubway
-    } else {
-        Icons.Outlined.DirectionsBus
+    val badgeIcon = when (selectedService) {
+        TransitService.METROVALENCIA -> Icons.Outlined.DirectionsSubway
+        TransitService.TRAM_ALICANTE -> Icons.Outlined.Tram
+        else -> Icons.Outlined.DirectionsBus
     }
 
     Box {
@@ -896,23 +923,51 @@ private fun TransitServiceSelectorMenu(
             shape = RoundedCornerShape(20.dp),
             containerColor = floatingSurfaceColor
         ) {
-            TransitService.entries.forEach { service ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("service_city_header"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.LocationCity,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = stringResource(R.string.map_service_city_header, activeCity.displayName),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+            availableServices.forEach { service ->
                 val isSelected = service == selectedService
                 val dotColor = when (service) {
                     TransitService.EMT -> LineBadgeEmtRed
                     TransitService.METROBUS -> LineBadgeMetroBusYellow
                     TransitService.METROVALENCIA -> LineBadgeMetroValenciaHub
+                    TransitService.ALICANTE_BUS -> LineBadgeAlicanteBusBlue
+                    TransitService.TRAM_ALICANTE -> LineBadgeTramAlicanteHub
                 }
                 val dotContent = if (service == TransitService.METROBUS) OnLineBadgeMetroBusYellow else Color.White
-                val dotIcon = if (service == TransitService.METROVALENCIA) {
-                    Icons.Outlined.DirectionsSubway
-                } else {
-                    Icons.Outlined.DirectionsBus
+                val dotIcon = when (service) {
+                    TransitService.METROVALENCIA -> Icons.Outlined.DirectionsSubway
+                    TransitService.TRAM_ALICANTE -> Icons.Outlined.Tram
+                    else -> Icons.Outlined.DirectionsBus
                 }
                 val optionTag = when (service) {
                     TransitService.EMT -> "service_option_emt"
                     TransitService.METROBUS -> "service_option_metrobus"
                     TransitService.METROVALENCIA -> "service_option_metrovalencia"
+                    TransitService.ALICANTE_BUS -> "service_option_alicante_bus"
+                    TransitService.TRAM_ALICANTE -> "service_option_tram_alicante"
                 }
                 DropdownMenuItem(
                     text = {
@@ -956,6 +1011,8 @@ private fun TransitServiceSelectorMenu(
                                     tint = when (service) {
                                         TransitService.METROBUS -> if (isDark) MetroBusAccentDark else MetroBusAccentLight
                                         TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                                        TransitService.ALICANTE_BUS -> if (isDark) AlicanteBusAccentDark else AlicanteBusAccentLight
+                                        TransitService.TRAM_ALICANTE -> if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight
                                         TransitService.EMT -> MaterialTheme.colorScheme.primary
                                     },
                                     modifier = Modifier.size(18.dp)
@@ -1020,7 +1077,7 @@ private fun ActiveRoutePill(
                     service = activeRoute.service
                 )
                 Text(
-                    text = if (activeRoute.service == TransitService.METROVALENCIA) {
+                    text = if (activeRoute.service.isRail) {
                         "Línea ${EmtLineStyle.normalizeLineCode(activeRoute.line)}"
                     } else {
                         "Ruta ${activeRoute.line}"
@@ -1041,16 +1098,16 @@ private fun ActiveRoutePill(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                } else if (activeRoute.service == TransitService.METROBUS || activeRoute.service == TransitService.METROVALENCIA) {
+                } else if (activeRoute.service != TransitService.EMT) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = if (activeRoute.service == TransitService.METROVALENCIA) {
-                                Icons.Outlined.DirectionsSubway
-                            } else {
-                                Icons.Outlined.DirectionsBus
+                            imageVector = when (activeRoute.service) {
+                                TransitService.METROVALENCIA -> Icons.Outlined.DirectionsSubway
+                                TransitService.TRAM_ALICANTE -> Icons.Outlined.Tram
+                                else -> Icons.Outlined.DirectionsBus
                             },
                             contentDescription = null,
                             tint = routeAccent,
@@ -1058,10 +1115,11 @@ private fun ActiveRoutePill(
                         )
                         Text(
                             text = stringResource(
-                                if (activeRoute.service == TransitService.METROVALENCIA) {
-                                    R.string.map_route_fgv_network
-                                } else {
-                                    R.string.map_scheduled_badge
+                                when (activeRoute.service) {
+                                    TransitService.METROVALENCIA,
+                                    TransitService.TRAM_ALICANTE -> R.string.map_route_fgv_network
+                                    TransitService.ALICANTE_BUS -> R.string.map_route_alicante_bus
+                                    else -> R.string.map_scheduled_badge
                                 }
                             ),
                             style = MaterialTheme.typography.labelMedium,
@@ -1364,6 +1422,8 @@ private fun StopListCard(
                 val codePrefix = when (stop.transitService()) {
                     TransitService.METROBUS -> "MetroBus · #$stopCode"
                     TransitService.METROVALENCIA -> "Metrovalencia"
+                    TransitService.ALICANTE_BUS -> "Bus Alicante · #$stopCode"
+                    TransitService.TRAM_ALICANTE -> "TRAM d'Alacant"
                     TransitService.EMT -> "#$stopCode"
                 }
                 Text(
@@ -1794,16 +1854,22 @@ private fun SelectedStopLiveSheet(
                         val chipBg = when (stop.transitService()) {
                             TransitService.METROBUS -> LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.24f else 0.32f)
                             TransitService.METROVALENCIA -> LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.24f else 0.16f)
+                            TransitService.ALICANTE_BUS -> LineBadgeAlicanteBusBlue.copy(alpha = if (isDark) 0.24f else 0.16f)
+                            TransitService.TRAM_ALICANTE -> LineBadgeTramAlicanteHub.copy(alpha = if (isDark) 0.24f else 0.16f)
                             TransitService.EMT -> MaterialTheme.colorScheme.secondaryContainer
                         }
                         val chipFg = when (stop.transitService()) {
                             TransitService.METROBUS -> if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow
                             TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                            TransitService.ALICANTE_BUS -> if (isDark) AlicanteBusAccentDark else AlicanteBusAccentLight
+                            TransitService.TRAM_ALICANTE -> if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight
                             TransitService.EMT -> MaterialTheme.colorScheme.onSecondaryContainer
                         }
                         val chipPrefix = when (stop.transitService()) {
                             TransitService.METROBUS -> "MetroBus · #$stopCode"
                             TransitService.METROVALENCIA -> "Metrovalencia"
+                            TransitService.ALICANTE_BUS -> "Bus Alicante · #$stopCode"
+                            TransitService.TRAM_ALICANTE -> "TRAM d'Alacant"
                             TransitService.EMT -> "#$stopCode"
                         }
                         Surface(
@@ -1830,9 +1896,10 @@ private fun SelectedStopLiveSheet(
                     }
                 }
 
-                // Tappable official colored line strip for Metrovalencia stations
+                // Tappable official colored line strip for Metrovalencia & TRAM d'Alacant stations
                 val stationLines = remember(stop.stopId, stop.linesCsv) { stop.parsedLines() }
-                if (stop.isMetroValencia() && stationLines.isNotEmpty()) {
+                if (stop.isRailService() && stationLines.isNotEmpty()) {
+                    val railService = stop.transitService()
                     Spacer(modifier = Modifier.height(10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1843,7 +1910,7 @@ private fun SelectedStopLiveSheet(
                             val normLine = EmtLineStyle.normalizeLineCode(line)
                             val isSelectedLine = activeRouteLine != null &&
                                 EmtLineStyle.normalizeLineCode(activeRouteLine) == normLine
-                            val lineColor = routeAccentColor(isDark, TransitService.METROVALENCIA, normLine)
+                            val lineColor = routeAccentColor(isDark, railService, normLine)
                             Surface(
                                 onClick = {
                                     focusManager.clearFocus()
@@ -1863,7 +1930,7 @@ private fun SelectedStopLiveSheet(
                                     EmtLineBadge(
                                         line = normLine,
                                         size = 30.dp,
-                                        service = TransitService.METROVALENCIA
+                                        service = railService
                                     )
                                 }
                             }
@@ -2002,6 +2069,8 @@ private fun SelectedStopLiveSheet(
                                     when (stop.transitService()) {
                                         TransitService.METROBUS -> R.string.map_loading_arrivals_metrobus
                                         TransitService.METROVALENCIA -> R.string.map_loading_arrivals_metrovalencia
+                                        TransitService.ALICANTE_BUS -> R.string.map_loading_arrivals_alicante_bus
+                                        TransitService.TRAM_ALICANTE -> R.string.map_loading_arrivals_tram_alicante
                                         TransitService.EMT -> R.string.map_loading_arrivals
                                     }
                                 ),
@@ -2013,10 +2082,10 @@ private fun SelectedStopLiveSheet(
 
                     is StopArrivalsUiState.Loaded -> {
                         val isScheduledList = arrivalsState.arrivals.any { it.isScheduled }
-                        val isLiveMetroValencia = stop.isMetroValencia() && !isScheduledList
+                        val isLiveFgvRail = stop.isRailService() && !isScheduledList
                         val showExpandToggle = isListScrollable || isExpanded
                         Column(modifier = Modifier.fillMaxSize()) {
-                            if (isScheduledList || isLiveMetroValencia || showExpandToggle) {
+                            if (isScheduledList || isLiveFgvRail || showExpandToggle) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -2025,15 +2094,17 @@ private fun SelectedStopLiveSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (isScheduledList) {
-                                        val schedBg = if (stop.isMetroValencia()) {
-                                            LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.24f else 0.16f)
-                                        } else {
-                                            LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.22f else 0.28f)
+                                        val schedBg = when (stop.transitService()) {
+                                            TransitService.METROVALENCIA -> LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.24f else 0.16f)
+                                            TransitService.TRAM_ALICANTE -> LineBadgeTramAlicanteHub.copy(alpha = if (isDark) 0.24f else 0.16f)
+                                            TransitService.ALICANTE_BUS -> LineBadgeAlicanteBusBlue.copy(alpha = if (isDark) 0.24f else 0.16f)
+                                            else -> LineBadgeMetroBusYellow.copy(alpha = if (isDark) 0.22f else 0.28f)
                                         }
-                                        val schedFg = if (stop.isMetroValencia()) {
-                                            if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
-                                        } else {
-                                            if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow
+                                        val schedFg = when (stop.transitService()) {
+                                            TransitService.METROVALENCIA -> if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                                            TransitService.TRAM_ALICANTE -> if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight
+                                            TransitService.ALICANTE_BUS -> if (isDark) AlicanteBusAccentDark else AlicanteBusAccentLight
+                                            else -> if (isDark) MetroBusAccentDark else OnLineBadgeMetroBusYellow
                                         }
                                         Row(
                                             modifier = Modifier.weight(1f),
@@ -2060,7 +2131,17 @@ private fun SelectedStopLiveSheet(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                    } else if (isLiveMetroValencia) {
+                                    } else if (isLiveFgvRail) {
+                                        val fgvBg = if (stop.isTramAlicante()) {
+                                            LineBadgeTramAlicanteHub.copy(alpha = if (isDark) 0.26f else 0.16f)
+                                        } else {
+                                            LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.26f else 0.16f)
+                                        }
+                                        val fgvFg = if (stop.isTramAlicante()) {
+                                            if (isDark) TramAlicanteBrandDark else TramAlicanteBrandLight
+                                        } else {
+                                            if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight
+                                        }
                                         Row(
                                             modifier = Modifier.weight(1f),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -2068,12 +2149,12 @@ private fun SelectedStopLiveSheet(
                                         ) {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = LineBadgeMetroValenciaHub.copy(alpha = if (isDark) 0.26f else 0.16f)
+                                                color = fgvBg
                                             ) {
                                                 Text(
                                                     text = stringResource(R.string.map_live_fgv_badge),
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = if (isDark) MetroValenciaBrandDark else MetroValenciaBrandLight,
+                                                    color = fgvFg,
                                                     maxLines = 1,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )
@@ -2141,6 +2222,8 @@ private fun SelectedStopLiveSheet(
                                     when (stop.transitService()) {
                                         TransitService.METROBUS -> R.string.map_no_arrivals_metrobus
                                         TransitService.METROVALENCIA -> R.string.map_no_arrivals_metrovalencia
+                                        TransitService.ALICANTE_BUS -> R.string.map_no_arrivals_alicante_bus
+                                        TransitService.TRAM_ALICANTE -> R.string.map_no_arrivals_tram_alicante
                                         TransitService.EMT -> R.string.map_no_arrivals
                                     }
                                 ),

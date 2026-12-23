@@ -24,6 +24,12 @@ data class EmtStopEntity(
 
     fun isMetroValencia(): Boolean = transitService() == TransitService.METROVALENCIA
 
+    fun isAlicanteBus(): Boolean = transitService() == TransitService.ALICANTE_BUS
+
+    fun isTramAlicante(): Boolean = transitService() == TransitService.TRAM_ALICANTE
+
+    fun isRailService(): Boolean = transitService().isRail
+
     fun displayStopCode(): String = when (transitService()) {
         TransitService.EMT -> stopId.toString()
         TransitService.METROBUS -> stopCode.trim()
@@ -32,6 +38,12 @@ data class EmtStopEntity(
         TransitService.METROVALENCIA -> stopCode.trim()
             .ifBlank { externalStopId.substringBefore("|").trim() }
             .ifBlank { (stopId - TransitService.METROVALENCIA_STOP_ID_BASE).coerceAtLeast(1).toString() }
+        TransitService.ALICANTE_BUS -> stopCode.trim()
+            .ifBlank { externalStopId.substringBefore("|").trim() }
+            .ifBlank { (stopId - TransitService.ALICANTE_BUS_STOP_ID_BASE).coerceAtLeast(1).toString() }
+        TransitService.TRAM_ALICANTE -> stopCode.trim()
+            .ifBlank { externalStopId.substringBefore("|").trim() }
+            .ifBlank { (stopId - TransitService.TRAM_ALICANTE_STOP_ID_BASE).coerceAtLeast(1).toString() }
     }
 
     fun hasCustomName(): Boolean = customName.isNotBlank()
@@ -64,6 +76,14 @@ data class EmtStopEntity(
         if (isMetroValencia()) {
             val valid = validRealtimeUrlOrBlank()
             return valid.ifEmpty { "https://www.metrovalencia.es/" }
+        }
+        if (isAlicanteBus()) {
+            val valid = validRealtimeUrlOrBlank()
+            return valid.ifEmpty { "https://alicante.vectalia.es/" }
+        }
+        if (isTramAlicante()) {
+            val valid = validRealtimeUrlOrBlank()
+            return valid.ifEmpty { "https://www.tramalacant.es/" }
         }
         val valid = validRealtimeUrlOrBlank()
         return if (valid.isNotEmpty() && !valid.contains("MapUtilsPetitions", ignoreCase = true)) {

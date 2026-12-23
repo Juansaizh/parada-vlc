@@ -522,11 +522,19 @@ fun ParadaVlcApp(
                                     val metroValenciaCount = remember(allStops) {
                                         allStops.count { it.isMetroValencia() }
                                     }
+                                    val alicanteBusCount = remember(allStops) {
+                                        allStops.count { it.isAlicanteBus() }
+                                    }
+                                    val tramAlicanteCount = remember(allStops) {
+                                        allStops.count { it.isTramAlicante() }
+                                    }
                                     SettingsScreen(
                                         preferences = preferences,
                                         emtStopCount = emtCount,
                                         metroBusStopCount = metroBusCount,
                                         metroValenciaStopCount = metroValenciaCount,
+                                        alicanteBusStopCount = alicanteBusCount,
+                                        tramAlicanteStopCount = tramAlicanteCount,
                                         isSyncingCatalog = mapState.isSyncingCatalog,
                                         canScheduleExactAlarms = viewModel.canScheduleExactAlarms(),
                                         onToggleDynamicColor = viewModel::setUseDynamicColor,

@@ -30,8 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.BusAlertEntity
 import com.example.data.local.TransitService
+import com.example.ui.theme.AlicanteBusAccentDark
+import com.example.ui.theme.AlicanteBusAccentLight
 import com.example.ui.theme.ArrivalSoonContainerDark
 import com.example.ui.theme.ArrivalSoonContainerLight
+import com.example.ui.theme.LineBadgeAlicanteBusBlue
 import com.example.ui.theme.LineBadgeEmtNight
 import com.example.ui.theme.LineBadgeEmtRed
 import com.example.ui.theme.LineBadgeMetroBusYellow
@@ -54,18 +57,27 @@ fun EmtLineBadge(
     val clean = EmtLineStyle.normalizeLineCode(line)
     val isMetroBus = service == TransitService.METROBUS
     val isMetroValencia = service == TransitService.METROVALENCIA
+    val isAlicanteBus = service == TransitService.ALICANTE_BUS
+    val isTramAlicante = service == TransitService.TRAM_ALICANTE
     val isNightOnly = service == TransitService.EMT && EmtLineStyle.isNightOnlyLine(clean)
     val hasNightCrescent = service == TransitService.EMT && EmtLineStyle.hasNightCrescent(clean)
     val mvLineColor = if (isMetroValencia) Color(EmtLineStyle.metroValenciaLineColorArgb(clean)) else Color.Unspecified
     val mvTextColor = if (isMetroValencia) Color(EmtLineStyle.metroValenciaLineTextColorArgb(clean)) else Color.White
+    val tramLineColor = if (isTramAlicante) Color(EmtLineStyle.tramAlicanteLineColorArgb(clean)) else Color.Unspecified
+    val tramTextColor = if (isTramAlicante) Color(EmtLineStyle.tramAlicanteLineTextColorArgb(clean)) else Color.White
     val badgeColor = when {
         isMetroValencia -> mvLineColor
+        isTramAlicante -> tramLineColor
+        isAlicanteBus -> LineBadgeAlicanteBusBlue
         isMetroBus -> LineBadgeMetroBusYellow
         isNightOnly -> LineBadgeEmtNight
         else -> LineBadgeEmtRed
     }
     val outlinedAccent = when {
         isMetroValencia -> mvLineColor
+        isTramAlicante -> tramLineColor
+        isAlicanteBus && dark -> AlicanteBusAccentDark
+        isAlicanteBus -> AlicanteBusAccentLight
         isMetroBus && dark -> MetroBusAccentDark
         isMetroBus -> MetroBusAccentLight
         !dark -> badgeColor
@@ -88,6 +100,8 @@ fun EmtLineBadge(
         !outlined && isMetroBus && !dark -> BorderStroke(0.8.dp, MetroBusAccentLight.copy(alpha = 0.6f))
         !outlined && isMetroValencia && !dark && (clean == "1" || clean == "8" || clean == "10") ->
             BorderStroke(0.75.dp, Color.Black.copy(alpha = 0.16f))
+        !outlined && isTramAlicante && !dark && clean == "3" ->
+            BorderStroke(0.75.dp, Color.Black.copy(alpha = 0.18f))
         else -> null
     }
 
@@ -145,6 +159,7 @@ fun EmtLineBadge(
                 color = when {
                     outlined -> outlinedAccent
                     isMetroValencia -> mvTextColor
+                    isTramAlicante -> tramTextColor
                     isMetroBus -> OnLineBadgeMetroBusYellow
                     else -> Color.White
                 },
